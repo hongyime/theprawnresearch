@@ -12,10 +12,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 TaskType = Literal["reason", "explore", "bootstrap"]
 WorkerType = Literal["claudecode", "codex", "pi", "mock"]
+AuthMode = Literal["api_key", "oauth"]
 CompletedAction = Literal["remove", "stop"]
 WorkerHealthcheckMode = Literal["startup_and_task", "startup_only", "disabled"]
 ExecutionMode = Literal["container", "local"]
 LocalCompletedAction = Literal["keep", "remove"]
+
+OAUTH_SUPPORTED_WORKER_TYPES: frozenset[WorkerType] = frozenset({"claudecode", "codex"})
+DEFAULT_CODEX_AUTH_PATH = "/cairn-oauth/codex/auth.json"
+DEFAULT_CLAUDE_CREDENTIALS_PATH = "/cairn-oauth/claude/.credentials.json"
+DEFAULT_CLAUDE_ROOT_PATH = "/cairn-oauth/claude.json"
 
 WORKER_ENV_KEYS: dict[WorkerType, tuple[str, ...]] = {
     "claudecode": (
@@ -150,11 +156,20 @@ class TasksConfig(BaseModel):
     explore: ExploreTaskConfig
 
 
+class OAuthCredentialsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    codex_auth_path: str | None = DEFAULT_CODEX_AUTH_PATH
+    claude_credentials_path: str | None = DEFAULT_CLAUDE_CREDENTIALS_PATH
+    claude_root_path: str | None = DEFAULT_CLAUDE_ROOT_PATH
+
+
 class ContainerConfig(BaseModel):
     image: str
     network_mode: str
     completed_action: CompletedAction
     cap_add: list[str] = Field(default_factory=list)
+    oauth: OAuthCredentialsConfig | None = None
 
 
 class LocalConfig(BaseModel):
@@ -178,6 +193,7 @@ class WorkerConfig(BaseModel):
 
     name: str
     type: WorkerType
+    auth: AuthMode = "api_key"
     task_types: list[TaskType]
     max_running: int = Field(gt=0)
     priority: int = Field(ge=0)
@@ -194,6 +210,8 @@ class WorkerConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_env(self) -> "WorkerConfig":
+        if self.auth == "oauth" and self.type not in OAUTH_SUPPORTED_WORKER_TYPES:
+            raise ValueError(f"worker {self.name} type {self.type} does not support auth='oauth'")
         # Required LLM env keys (base_url / key / model) are enforced per execution mode by
         # DispatchConfig: container mode needs them, local mode reuses the host CLI config.
         # The checks below are mode-independent and always apply.
@@ -262,10 +280,14 @@ class DispatchConfig(BaseModel):
             if self.container is None:
                 raise ValueError("container config is required when runtime.execution is container")
             for worker in self.workers:
+                if worker.auth == "oauth":
+                    continue
                 required = WORKER_ENV_KEYS[worker.type]
                 missing = [key for key in required if not worker.env.get(key)]
                 if missing:
                     raise ValueError(f"worker {worker.name} missing env keys: {', '.join(missing)}")
+            if any(worker.auth == "oauth" for worker in self.workers) and self.container.oauth is None:
+                self.container = self.container.model_copy(update={"oauth": OAuthCredentialsConfig()})
         else:  # local: workers reuse the host CLI config, so no LLM env keys are required
             if self.local is None:
                 self.local = LocalConfig()

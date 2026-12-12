@@ -1,0 +1,67 @@
+# Cairn server API endpoint (use "http://cairn-server:8000" under Docker Compose).
+server: "http://cairn-server:8000"
+
+runtime:
+  # Scheduler tick interval in seconds.
+  interval: 3
+  # Global concurrency cap across all workers and all projects.
+  max_workers: 4
+  # Maximum number of projects that may be actively scheduled at the same time.
+  max_running_projects: 2
+  # Per-project worker cap. Prevents one project from monopolizing the whole dispatcher.
+  max_project_workers: 2
+  # Timeout for each enabled worker healthcheck.
+  healthcheck_timeout: 20
+  # "startup_only" verifies OAuth credential files exist & parse cleanly at startup (0 tokens burned).
+  worker_healthcheck: "startup_only"
+  # Prompt set loaded from cairn/src/cairn/dispatcher/prompts/.
+  prompt_group: "default"
+
+tasks:
+  bootstrap:
+    timeout: 300
+    conclude_timeout: 90
+  reason:
+    timeout: 300
+    max_intents: 2
+  explore:
+    timeout: 300
+    conclude_timeout: 90
+
+container:
+  # Derived worker image with updated @openai/codex and @anthropic-ai/claude-code CLIs:
+  #   docker build -f container/Dockerfile.oauth -t cairn-worker-oauth:latest .
+  image: "cairn-worker-oauth:latest"
+  # On Windows Docker Desktop, "host" attaches to the Linux VM namespace rather than Windows localhost.
+  # Use "bridge" by default; target services on Windows localhost via host.docker.internal.
+  network_mode: "bridge"
+  # "stop" keeps finished containers for inspection; "remove" is cleaner but loses post-run state.
+  completed_action: "stop"
+  # Container-side paths mounted read-only into cairn-dispatcher via docker-compose.yaml
+  # and seeded isolated (0600, kali:kali) into each project worker container on create/start.
+  oauth:
+    codex_auth_path: "/cairn-oauth/codex/auth.json"
+    claude_credentials_path: "/cairn-oauth/claude/.credentials.json"
+    claude_root_path: "/cairn-oauth/claude.json"
+
+workers:
+  # Worker priority is ascending: lower numbers are preferred first.
+  - name: "codex_oauth"
+    type: "codex"
+    auth: "oauth"
+    task_types: [bootstrap, reason, explore]
+    max_running: 2
+    priority: 0
+    # Optional model override:
+    # env:
+    #   CODEX_MODEL: "gpt-5.4"
+
+  - name: "claudecode_oauth"
+    type: "claudecode"
+    auth: "oauth"
+    task_types: [bootstrap, reason, explore]
+    max_running: 2
+    priority: 1
+    # Optional model override:
+    # env:
+    #   ANTHROPIC_MODEL: "claude-sonnet-4-6"

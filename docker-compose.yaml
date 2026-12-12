@@ -30,6 +30,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./dispatch.yaml:/cairn/dispatch.yaml
+      - ${CAIRN_CODEX_DIR:-${USERPROFILE:-~}/.codex}:/cairn-oauth/codex:ro
+      - ${CAIRN_CLAUDE_DIR:-${USERPROFILE:-~}/.claude}:/cairn-oauth/claude:ro
+      - ${CAIRN_CLAUDE_JSON:-${USERPROFILE:-~}/.claude.json}:/cairn-oauth/claude.json:ro
     depends_on:
       cairn-server:
         condition: service_healthy
