@@ -1,0 +1,37 @@
+name: Sync upstream Cairn
+
+# Daily merge of oritera/Cairn:main into this fork's main.
+# On conflict the run fails loudly — resolve manually with a PR.
+# Feature branches (e.g. feat/windows-docker-host-oauth) are merged
+# by hand so upstream sync never overwrites work in progress.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge upstream/main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/oritera/Cairn.git
+          git fetch upstream main
+          git checkout main
+          if git merge --no-edit upstream/main; then
+            git push origin main
+            echo "synced upstream/main into main"
+          else
+            echo "::error::merge conflict syncing upstream/main — resolve manually via PR"
+            exit 1
+          fi
