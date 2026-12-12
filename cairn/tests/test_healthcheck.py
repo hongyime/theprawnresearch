@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import requests
 
-from cairn.dispatcher.config import DispatchConfig, WorkerConfig
+from cairn.dispatcher.config import DispatchConfig, OAuthCredentialsConfig, WorkerConfig
 from cairn.dispatcher.runtime.startup_healthcheck import run_startup_healthchecks
 from cairn.dispatcher.workers.adapters.claudecode import ClaudeCodeDriver
 from cairn.dispatcher.workers.adapters.codex import CodexDriver
@@ -174,3 +176,155 @@ def test_run_startup_healthchecks_reports_each_worker() -> None:
 
     assert results["ok-worker"].ok
     assert not results["fail-worker"].ok
+
+
+def _oauth_worker(worker_type: str) -> WorkerConfig:
+    return WorkerConfig.model_validate(
+        {
+            "name": f"{worker_type}-oauth",
+            "type": worker_type,
+            "auth": "oauth",
+            "task_types": ["reason"],
+            "max_running": 1,
+            "priority": 0,
+        }
+    )
+
+
+def test_codex_oauth_check_health_validates_file_without_http(tmp_path: Path, monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise AssertionError("http_ping must not be called for OAuth workers")
+
+    monkeypatch.setattr(requests, "post", boom)
+    auth_file = tmp_path / "auth.json"
+    driver = CodexDriver(oauth=OAuthCredentialsConfig(codex_auth_path=str(auth_file)))
+    worker = _oauth_worker("codex")
+
+    missing = driver.check_health(worker, timeout=5)
+    assert not missing.ok
+    assert missing.status is None
+    assert "missing" in missing.detail
+
+    auth_file.write_text("{not-json", encoding="utf-8")
+    malformed = driver.check_health(worker, timeout=5)
+    assert not malformed.ok
+    assert malformed.status is None
+    assert "invalid JSON" in malformed.detail
+
+    auth_file.write_text('{"unrelated": 1}', encoding="utf-8")
+    wrong_shape = driver.check_health(worker, timeout=5)
+    assert not wrong_shape.ok
+    assert wrong_shape.status is None
+    assert "missing expected OAuth key" in wrong_shape.detail
+
+    auth_file.write_text('{"auth_mode": "chatgpt", "tokens": {"access_token": "tok"}}', encoding="utf-8")
+    valid = driver.check_health(worker, timeout=5)
+    assert valid.ok
+    assert valid.status is None
+    assert str(auth_file) in driver.describe_health(worker)
+
+
+def test_claudecode_oauth_check_health_validates_credentials_and_optional_root(tmp_path: Path, monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise AssertionError("http_ping must not be called for OAuth workers")
+
+    monkeypatch.setattr(requests, "post", boom)
+    creds_file = tmp_path / ".credentials.json"
+    root_file = tmp_path / ".claude.json"
+    driver = ClaudeCodeDriver(
+        oauth=OAuthCredentialsConfig(
+            claude_credentials_path=str(creds_file),
+            claude_root_path=str(root_file),
+        )
+    )
+    worker = _oauth_worker("claudecode")
+
+    assert not driver.check_health(worker, timeout=5).ok
+
+    unset_driver = ClaudeCodeDriver(oauth=OAuthCredentialsConfig(claude_credentials_path=None))
+    unset_res = unset_driver.check_health(worker, timeout=5)
+    assert not unset_res.ok
+    assert "not configured" in unset_res.detail
+
+    dir_driver = ClaudeCodeDriver(oauth=OAuthCredentialsConfig(claude_credentials_path=str(tmp_path)))
+    dir_res = dir_driver.check_health(worker, timeout=5)
+    assert not dir_res.ok
+    assert "not a file" in dir_res.detail
+
+    creds_file.write_text('{"mcpOAuth": {}}', encoding="utf-8")
+    missing_key = driver.check_health(worker, timeout=5)
+    assert not missing_key.ok
+    assert "claudeAiOauth" in missing_key.detail
+
+    creds_file.write_text('{"claudeAiOauth": {"accessToken": "tok"}}', encoding="utf-8")
+    assert driver.check_health(worker, timeout=5).ok
+
+    root_file.write_text("{broken", encoding="utf-8")
+    bad_root = driver.check_health(worker, timeout=5)
+    assert not bad_root.ok
+    assert "invalid JSON" in bad_root.detail
+
+    root_file.write_text('{"hasCompletedOnboarding": true}', encoding="utf-8")
+    assert driver.check_health(worker, timeout=5).ok
+    assert str(creds_file) in driver.describe_health(worker)
+
+
+def test_run_startup_healthchecks_supports_mixed_oauth_and_api_or_mock_workers(tmp_path: Path, monkeypatch) -> None:
+    codex_auth = tmp_path / "codex-auth.json"
+    codex_auth.write_text('{"tokens": {"access_token": "tok"}}', encoding="utf-8")
+    claude_creds = tmp_path / "claude-creds.json"
+    claude_creds.write_text('{"claudeAiOauth": {"accessToken": "tok"}}', encoding="utf-8")
+
+    captured = _capture_post(monkeypatch, _Resp(200))
+    config = DispatchConfig.model_validate(
+        {
+            "server": "http://127.0.0.1:8000",
+            "runtime": {
+                "interval": 3,
+                "max_workers": 4,
+                "max_running_projects": 1,
+                "max_project_workers": 2,
+                "healthcheck_timeout": 5,
+                "prompt_group": "default",
+            },
+            "tasks": {
+                "bootstrap": {"timeout": 10, "conclude_timeout": 5},
+                "reason": {"timeout": 10, "max_intents": 3},
+                "explore": {"timeout": 10, "conclude_timeout": 5},
+            },
+            "container": {
+                "image": "img",
+                "network_mode": "bridge",
+                "completed_action": "stop",
+                "oauth": {
+                    "codex_auth_path": str(codex_auth),
+                    "claude_credentials_path": str(claude_creds),
+                    "claude_root_path": None,
+                },
+            },
+            "workers": [
+                {"name": "codex-oauth", "type": "codex", "auth": "oauth", "task_types": ["reason"], "max_running": 1, "priority": 0},
+                {"name": "claude-oauth", "type": "claudecode", "auth": "oauth", "task_types": ["explore"], "max_running": 1, "priority": 1},
+                {
+                    "name": "claude-api",
+                    "type": "claudecode",
+                    "auth": "api_key",
+                    "task_types": ["bootstrap"],
+                    "max_running": 1,
+                    "priority": 2,
+                    "env": {
+                        "ANTHROPIC_MODEL": "m",
+                        "ANTHROPIC_BASE_URL": "http://api",
+                        "ANTHROPIC_AUTH_TOKEN": "tok",
+                    },
+                },
+            ],
+        }
+    )
+
+    results = {r.worker_name: r for r in run_startup_healthchecks(config)}
+
+    assert results["codex-oauth"].ok
+    assert results["claude-oauth"].ok
+    assert results["claude-api"].ok
+    assert captured["url"] == "http://api/v1/messages"

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import tarfile
 import threading
 
@@ -10,10 +11,25 @@ import docker
 from docker.errors import APIError, DockerException, NotFound
 from docker.models.containers import Container
 
-from cairn.dispatcher.config import ContainerConfig
+from cairn.dispatcher.config import ContainerConfig, OAuthCredentialsConfig
 from cairn.dispatcher.runtime.process import ManagedProcess
 
 LOG = logging.getLogger(__name__)
+WORKER_HOME = "/home/kali"
+WORKER_UID = 1000
+WORKER_GID = 1000
+WORKER_UNAME = "kali"
+WORKER_GNAME = "kali"
+
+
+def sanitize_claude_root_json(raw: str) -> str:
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("claude.json must be a JSON object")
+    sanitized: dict[str, object] = {"hasCompletedOnboarding": True}
+    if data.get("oauthAccount") is not None:
+        sanitized["oauthAccount"] = data["oauthAccount"]
+    return json.dumps(sanitized, ensure_ascii=False, separators=(",", ":"))
 
 
 class ContainerManager:
@@ -56,6 +72,7 @@ class ContainerManager:
                 network_mode=self._config.network_mode,
                 cap_add=self._config.cap_add or None,
             )
+            self._seed_oauth_credentials(name)
             LOG.info("created container project=%s container=%s", project_id, name)
             return name
         except APIError as exc:
@@ -197,18 +214,33 @@ class ContainerManager:
     def write_text_file(self, container_name: str, path: str, content: str) -> None:
         archive_path, archive = self._text_file_archive(path, content)
         container = self._require_container(container_name)
+        self._put_archive(container, archive_path, archive, label=f"container file {path}")
+
+    def _seed_oauth_credentials(self, container_name: str) -> None:
+        if self._config.oauth is None:
+            return
+        archive_spec = self._oauth_credentials_archive(self._config.oauth)
+        if archive_spec is None:
+            return
+        archive_path, archive = archive_spec
+        container = self._require_container(container_name)
+        self._put_archive(container, archive_path, archive, label=f"oauth credentials into {container_name}")
+
+    @staticmethod
+    def _put_archive(container: Container, archive_path: str, archive: bytes, *, label: str) -> None:
         try:
             ok = container.put_archive(archive_path, archive)
         except DockerException as exc:
-            raise RuntimeError(f"failed to write container file {path}: {exc}") from exc
+            raise RuntimeError(f"failed to write {label}: {exc}") from exc
         if not ok:
-            raise RuntimeError(f"failed to write container file {path}")
+            raise RuntimeError(f"failed to write {label}")
 
     def _start_existing(self, name: str) -> None:
         LOG.debug("starting container=%s", name)
         container = self._require_container(name)
         try:
             container.start()
+            self._seed_oauth_credentials(name)
             return
         except DockerException as exc:
             if self.inspect_state(name) == "running":
@@ -235,8 +267,55 @@ class ContainerManager:
         explanation = str(getattr(exc, "explanation", "") or exc)
         return status_code == 409 or "is already in use" in explanation
 
-    @staticmethod
-    def _text_file_archive(path: str, content: str) -> tuple[str, bytes]:
+    @classmethod
+    def _oauth_credentials_archive(cls, oauth: OAuthCredentialsConfig) -> tuple[str, bytes] | None:
+        entries: list[tuple[str, bytes | None, int]] = []
+        if oauth.codex_auth_path:
+            codex_path = Path(oauth.codex_auth_path)
+            if codex_path.is_file():
+                entries.append((".codex", None, 0o700))
+                entries.append((".codex/auth.json", codex_path.read_bytes(), 0o600))
+        if oauth.claude_credentials_path:
+            claude_creds_path = Path(oauth.claude_credentials_path)
+            if claude_creds_path.is_file():
+                entries.append((".claude", None, 0o700))
+                entries.append((".claude/.credentials.json", claude_creds_path.read_bytes(), 0o600))
+        if oauth.claude_root_path:
+            claude_root_path = Path(oauth.claude_root_path)
+            if claude_root_path.is_file():
+                sanitized = sanitize_claude_root_json(claude_root_path.read_text(encoding="utf-8"))
+                entries.append((".claude.json", sanitized.encode("utf-8"), 0o600))
+        if not entries:
+            return None
+
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w") as archive:
+            for name, payload, mode in entries:
+                if payload is None:
+                    cls._add_dir_entry(
+                        archive,
+                        name,
+                        mode=mode,
+                        uid=WORKER_UID,
+                        gid=WORKER_GID,
+                        uname=WORKER_UNAME,
+                        gname=WORKER_GNAME,
+                    )
+                else:
+                    cls._add_file_entry(
+                        archive,
+                        name,
+                        payload,
+                        mode=mode,
+                        uid=WORKER_UID,
+                        gid=WORKER_GID,
+                        uname=WORKER_UNAME,
+                        gname=WORKER_GNAME,
+                    )
+        return WORKER_HOME, stream.getvalue()
+
+    @classmethod
+    def _text_file_archive(cls, path: str, content: str) -> tuple[str, bytes]:
         target = PurePosixPath(path)
         if not target.is_absolute() or target.name in ("", ".", ".."):
             raise ValueError(f"container file path must be absolute: {path}")
@@ -256,14 +335,47 @@ class ContainerManager:
             parent = ""
             for part in archive_parts[:-1]:
                 parent = f"{parent}/{part}" if parent else part
-                info = tarfile.TarInfo(parent)
-                info.type = tarfile.DIRTYPE
-                info.mode = 0o755
-                archive.addfile(info)
-
-            file_name = "/".join(archive_parts)
-            info = tarfile.TarInfo(file_name)
-            info.size = len(payload)
-            info.mode = 0o644
-            archive.addfile(info, io.BytesIO(payload))
+                cls._add_dir_entry(archive, parent, mode=0o755)
+            cls._add_file_entry(archive, "/".join(archive_parts), payload, mode=0o644)
         return archive_path, stream.getvalue()
+
+    @staticmethod
+    def _add_dir_entry(
+        archive: tarfile.TarFile,
+        name: str,
+        *,
+        mode: int,
+        uid: int = 0,
+        gid: int = 0,
+        uname: str = "",
+        gname: str = "",
+    ) -> None:
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.DIRTYPE
+        info.mode = mode
+        info.uid = uid
+        info.gid = gid
+        info.uname = uname
+        info.gname = gname
+        archive.addfile(info)
+
+    @staticmethod
+    def _add_file_entry(
+        archive: tarfile.TarFile,
+        name: str,
+        payload: bytes,
+        *,
+        mode: int,
+        uid: int = 0,
+        gid: int = 0,
+        uname: str = "",
+        gname: str = "",
+    ) -> None:
+        info = tarfile.TarInfo(name)
+        info.size = len(payload)
+        info.mode = mode
+        info.uid = uid
+        info.gid = gid
+        info.uname = uname
+        info.gname = gname
+        archive.addfile(info, io.BytesIO(payload))

@@ -132,7 +132,7 @@ Supported worker backends: **Claude Code**, **Codex**, and **Pi**.
 
 **Prerequisites**
  
-- macOS or Linux
+- macOS, Linux, or Windows (via Docker Desktop)
 - Python ≥ 3.12
 - Docker (container execution only — not needed for local mode)
 
@@ -164,6 +164,31 @@ docker compose up --build
 ```
  
 This starts `cairn-server` on port `8000` and `cairn-dispatcher` once the server passes its health check. The dispatcher mounts `dispatch.yaml` from the project root and connects to Docker via the host socket. Data is persisted to `./datas/cairn/`.
+
+### Windows Docker Desktop + Host OAuth (`codex` & `claudecode`)
+
+On Windows (Docker Desktop) — or macOS/Linux — you can run workers inside Docker containers while reusing existing host OAuth logins (`~/.codex` and `~/.claude` + `~/.claude.json`) instead of API keys:
+
+1. Ensure you have already signed in on the host with `codex` and/or `claude`.
+2. Build the derived worker image (updates `@openai/codex` and `@anthropic-ai/claude-code` on top of `ghcr.io/oritera/cairn-worker-container:latest`):
+
+```bash
+docker build -f container/Dockerfile.oauth -t cairn-worker-oauth:latest .
+```
+
+3. Copy the OAuth dispatcher config and start Cairn:
+
+```bash
+cp dispatch.oauth.example.yaml dispatch.yaml
+docker compose up -d cairn-server
+docker compose run --rm cairn-dispatcher uv run cairn dispatch --config dispatch.yaml --startup-healthcheck-only
+docker compose up --build
+```
+
+Notes for Windows Docker Desktop & OAuth mode:
+- **Networking (`network_mode: bridge`)**: On Docker Desktop for Windows, `network_mode: host` attaches to the Docker Desktop Linux VM namespace rather than Windows `localhost`. `dispatch.oauth.example.yaml` defaults to `bridge`; target services on Windows `localhost` using `host.docker.internal`.
+- **Isolated credential seeding**: `docker-compose.yaml` mounts your host `.codex/`, `.claude/`, and `.claude.json` **read-only** into `cairn-dispatcher` (`/cairn-oauth/...`), which copies sanitized credentials (`0600`, owned by `kali`) into each project container on creation/restart so parallel workers never corrupt host state. Override source paths via `CAIRN_CODEX_DIR`, `CAIRN_CLAUDE_DIR`, or `CAIRN_CLAUDE_JSON`.
+- **Token refresh & account changes**: Fresh host tokens are copied when a project container is created or restarted. If your host access/refresh token expires or you re-login on the host (especially `.claude.json`), run `docker compose restart cairn-dispatcher` so Compose picks up the updated host `.claude.json`. Subscription usage quotas (such as Claude rate limits) still apply per account.
  
 ### Manual
  

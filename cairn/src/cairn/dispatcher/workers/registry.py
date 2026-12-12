@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from cairn.dispatcher.config import OAuthCredentialsConfig
 from cairn.dispatcher.workers.adapters import ClaudeCodeDriver, CodexDriver, MockDriver, PiDriver
 from cairn.dispatcher.workers.base import WorkerDriver
 
@@ -24,6 +25,16 @@ LOCAL_DRIVERS: dict[str, WorkerDriver] = {
 }
 
 
-def get_driver(name: str, execution: str = "container") -> WorkerDriver:
-    drivers = LOCAL_DRIVERS if execution == "local" else DRIVERS
-    return drivers[name]
+def get_driver(
+    name: str,
+    execution: str = "container",
+    oauth: OAuthCredentialsConfig | None = None,
+) -> WorkerDriver:
+    if execution == "local":
+        return LOCAL_DRIVERS[name]
+    if oauth is not None:
+        if name == "claudecode":
+            return ClaudeCodeDriver(oauth=oauth)
+        if name == "codex":
+            return CodexDriver(oauth=oauth)
+    return DRIVERS[name]

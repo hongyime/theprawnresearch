@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+from cairn.dispatcher.config import OAuthCredentialsConfig, WorkerConfig
 from cairn.dispatcher.protocol.client import ApiResult
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.process import ProcessResult
@@ -251,3 +252,64 @@ def test_reason_startup_only_mode_skips_task_healthcheck(monkeypatch) -> None:
 
     assert outcome == "success"
     assert client.created_intents == [("proj_001", ["f001"], "next", "test-worker")]
+
+
+def test_explore_uses_real_codex_oauth_driver_argv_and_healthcheck(tmp_path, monkeypatch) -> None:
+    codex_auth = tmp_path / "auth.json"
+    codex_auth.write_text('{"tokens":{"access_token":"tok"}}', encoding="utf-8")
+    config = make_config().model_copy(
+        update={
+            "runtime": make_config().runtime.model_copy(update={"worker_healthcheck": "startup_and_task"}),
+            "container": make_config().container.model_copy(
+                update={
+                    "oauth": OAuthCredentialsConfig(
+                        codex_auth_path=str(codex_auth),
+                        claude_credentials_path=None,
+                        claude_root_path=None,
+                    )
+                }
+            ),
+            "workers": [
+                WorkerConfig.model_validate(
+                    {
+                        "name": "codex-oauth",
+                        "type": "codex",
+                        "auth": "oauth",
+                        "task_types": ["explore"],
+                        "max_running": 1,
+                        "priority": 0,
+                    }
+                )
+            ],
+        }
+    )
+    intent = make_intent()
+    project = make_project(intents=[intent])
+    client = FakeClient(project)
+    containers = FakeContainerManager()
+    lease = FakeLease()
+    captured_argv: list[list[str]] = []
+
+    def fake_run(_cm, _cname, _worker, argv, **_kwargs):
+        captured_argv.append(argv)
+        return ProcessResult(0, '{"accepted":true,"data":{"description":"oauth fact"}}', "")
+
+    monkeypatch.setattr(explore.HeartbeatLease, "for_intent", _lease_factory(lease))
+    monkeypatch.setattr(explore, "_run_process", fake_run)
+
+    outcome = explore.run_explore_task(
+        config,
+        client,
+        containers,
+        project,
+        "facts:\n- id: f001\n",
+        intent,
+        config.workers[0],
+        TaskCancellation(),
+    )
+
+    assert outcome == "success"
+    assert client.concluded == [("proj_001", "i001", "codex-oauth", "oauth fact")]
+    assert captured_argv[0][:3] == ["codex", "exec", "--dangerously-bypass-approvals-and-sandbox"]
+    assert not any("model_provider" in part for part in captured_argv[0])
+

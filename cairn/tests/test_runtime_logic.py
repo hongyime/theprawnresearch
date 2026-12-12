@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
+import threading
 
-from cairn.dispatcher.config import ContainerConfig
+from cairn.dispatcher.config import ContainerConfig, OAuthCredentialsConfig
 from cairn.dispatcher.protocol.client import ApiResult
 from cairn.dispatcher.runtime.cancellation import TaskCancellation
 from cairn.dispatcher.runtime.containers import ContainerManager
@@ -25,8 +27,12 @@ class FakeContainer:
     def __init__(self) -> None:
         self.client = type("Client", (), {"api": object()})()
         self.stop_count = 0
+        self.start_count = 0
         self.archives: list[tuple[str, bytes]] = []
         self.archive_result = True
+
+    def start(self) -> None:
+        self.start_count += 1
 
     def stop(self, timeout: int) -> None:
         assert timeout == 1
@@ -37,12 +43,13 @@ class FakeContainer:
         return self.archive_result
 
 
-def _manager(*, completed_action: str = "stop") -> ContainerManager:
+def _manager(*, completed_action: str = "stop", oauth: OAuthCredentialsConfig | None = None) -> ContainerManager:
     manager = ContainerManager.__new__(ContainerManager)
     manager._config = ContainerConfig(
         image="image",
         network_mode="host",
         completed_action=completed_action,
+        oauth=oauth,
     )
     return manager
 
@@ -116,3 +123,45 @@ def test_write_text_file_uses_archive_api_and_rejects_false_result() -> None:
         assert "failed to write container file" in str(exc)
     else:
         raise AssertionError("expected failed put_archive result to raise")
+
+
+def test_ensure_running_seeds_oauth_credentials_on_create_and_restart(tmp_path: Path) -> None:
+    codex_auth = tmp_path / "auth.json"
+    codex_auth.write_text('{"tokens":{"access_token":"tok"}}', encoding="utf-8")
+    oauth = OAuthCredentialsConfig(
+        codex_auth_path=str(codex_auth),
+        claude_credentials_path=None,
+        claude_root_path=None,
+    )
+    manager = _manager(oauth=oauth)
+    container = FakeContainer()
+    created_calls: list[tuple] = []
+
+    class FakeContainers:
+        def run(self, *args, **kwargs):
+            created_calls.append((args, kwargs))
+            return container
+
+    manager._client = type("Client", (), {"containers": FakeContainers()})()
+    manager._ensure_running_locks = {}
+    manager._ensure_running_locks_guard = threading.Lock()
+    manager._require_container = lambda _name: container
+
+    # Case 1: New container created -> seeds archive
+    manager.inspect_state = lambda _name: None
+    assert manager.ensure_running("proj_001") == "cairn-dispatch-proj_001"
+    assert len(created_calls) == 1
+    assert len(container.archives) == 1
+    assert container.archives[0][0] == "/home/kali"
+
+    # Case 2: Existing exited container -> starts and refreshes credentials
+    manager.inspect_state = lambda _name: "exited"
+    assert manager.ensure_running("proj_001") == "cairn-dispatch-proj_001"
+    assert container.start_count == 1
+    assert len(container.archives) == 2
+
+    # Case 3: Already running -> does not overwrite mid-flight
+    manager.inspect_state = lambda _name: "running"
+    assert manager.ensure_running("proj_001") == "cairn-dispatch-proj_001"
+    assert len(container.archives) == 2
+

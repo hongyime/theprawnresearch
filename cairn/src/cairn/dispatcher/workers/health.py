@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+from pathlib import Path
 
 import requests
 
@@ -48,6 +50,38 @@ def proxies_from_env(env: dict[str, str]) -> dict[str, str] | None:
     if https:
         proxies["https"] = https
     return proxies or None
+
+
+def check_oauth_file(
+    path: str | None,
+    *,
+    label: str,
+    required_any_keys: tuple[str, ...] = (),
+    optional_if_missing: bool = False,
+) -> HealthResult:
+    if path is None or not path.strip():
+        return HealthResult(ok=False, status=None, detail=f"{label} path is not configured")
+    file_path = Path(path)
+    if not file_path.exists():
+        if optional_if_missing:
+            return HealthResult(ok=True, status=None, detail="")
+        return HealthResult(ok=False, status=None, detail=f"missing {label}: {path}")
+    if not file_path.is_file():
+        return HealthResult(ok=False, status=None, detail=f"{label} is not a file: {path}")
+    try:
+        raw = file_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return HealthResult(ok=False, status=None, detail=_clip(f"unreadable {label} ({path}): {exc}"))
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return HealthResult(ok=False, status=None, detail=_clip(f"invalid JSON in {label} ({path}): {exc}"))
+    if not isinstance(data, dict):
+        return HealthResult(ok=False, status=None, detail=f"invalid {label} ({path}): expected JSON object")
+    if required_any_keys and not any(data.get(key) for key in required_any_keys):
+        expected = "/".join(required_any_keys)
+        return HealthResult(ok=False, status=None, detail=f"invalid {label} ({path}): missing expected OAuth key ({expected})")
+    return HealthResult(ok=True, status=None, detail=f"oauth ready ({path})")
 
 
 def _clip(text: str) -> str:
