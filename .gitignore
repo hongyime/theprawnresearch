@@ -9,3 +9,4 @@ docs/research/
 .env
 .env.*
 !.env.example
+.omo/
