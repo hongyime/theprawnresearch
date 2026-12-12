@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./README/banner.png" alt="Cairn Banner"/>
+<img src="./README/banner.png" alt="ThePrawnResearch Banner"/>
 
-# Cairn
+# ThePrawnResearch
 ### More Than Just AI Penetration Testing — Towards General State-Space Search
 
 <p>
@@ -17,7 +17,7 @@
   </a>
 </p>
 
-Cairn is a general-purpose problem-solving engine. <br/>It defines no roles, no workflows. Given an origin and a goal, it searches for a path through an unknown state space. <br/>AI Penetration Testing is one such problem — and a proven one.
+ThePrawnResearch is a general-purpose problem-solving engine. <br/>It defines no roles, no workflows. Given an origin and a goal, it searches for a path through an unknown state space. <br/>AI Penetration Testing is one such problem — and a proven one.
 
 <p>
   <a href="https://discord.gg/nDSy4NZVP" target="_blank" rel="noopener noreferrer">
@@ -32,11 +32,11 @@ Cairn is a general-purpose problem-solving engine. <br/>It defines no roles, no 
 
 <p align="center">
   <a href="https://www.bilibili.com/video/BV1a8R5BhEVi/" target="_blank" rel="noopener noreferrer">
-    <img src="./README/cairn.png" alt="Cairn runtime screenshot" width="900" />
+    <img src="./README/theprawnresearch.png" alt="ThePrawnResearch runtime screenshot" width="900" />
   </a>
 </p>
 
-## What is Cairn?
+## What is ThePrawnResearch?
 
 Penetration testing is fundamentally a **directed search through a near-infinite state space**:
 
@@ -46,7 +46,7 @@ Penetration testing is fundamentally a **directed search through a near-infinite
 
 This structure is not unique to penetration testing. Vulnerability research, mathematical proof, CTF challenges — any problem with a clear starting point, a clear success condition, and an unknown path in between shares the same shape.
 
-Cairn is built for this class of problems. Penetration testing is the first domain it has been validated on.
+ThePrawnResearch is built for this class of problems. Penetration testing is the first domain it has been validated on.
 
 The engine is built on a **Blackboard Architecture** with an explicit fact-intent graph. Three primitives are all it needs:
 
@@ -62,7 +62,7 @@ Agent Workers run an OODA loop — Observe the full graph, Orient to the current
 
 Agents coordinate exclusively through the shared board (Stigmergy). No direct communication. No information silos.
 
-## Cairn in Action
+## ThePrawnResearch in Action
 
 https://github.com/user-attachments/assets/e557b1ac-dda4-41cb-87dd-9d56dbf05133
 
@@ -81,7 +81,7 @@ System architecture:
 
 ```
           ┌──────────────────────────────────┐
-          │           Cairn Server           │
+          │           ThePrawnResearch Server           │
           │    Facts + Intents + Hints       │
           └─────────────────┬────────────────┘
                             │
@@ -102,9 +102,9 @@ System architecture:
      └──────────────────┘     └─────────────────────┘
 ```
 
-**Cairn Server** maintains graph consistency only.
+**ThePrawnResearch Server** maintains graph consistency only.
 
-**Cairn Dispatcher** reads the graph, schedules tasks, spins up and tears down worker containers, and is the sole writer to the protocol. Each project gets its own Worker Container; multiple Agent Workers run concurrently inside it. Agent Workers only receive a prompt and return structured output.
+**ThePrawnResearch Dispatcher** reads the graph, schedules tasks, spins up and tears down worker containers, and is the sole writer to the protocol. Each project gets its own Worker Container; multiple Agent Workers run concurrently inside it. Agent Workers only receive a prompt and return structured output.
 
 Workers can also run directly on the dispatcher host instead of in per-project containers — **local mode**, no Docker required. See [Local mode](#local-mode-no-docker) below.
 
@@ -126,7 +126,7 @@ Supported worker backends: **Claude Code**, **Codex**, and **Pi**.
 ## Further Reading
 
 - <a href="https://mp.weixin.qq.com/s/DlpEH7bVr0xi0VawPJs3XA" target="_blank" rel="noopener noreferrer">The Strongest AI Penetration Testing Agent: Postmortem of the Only Team to Achieve AK at the TCH Tencent Cloud Hackathon Intelligent Penetration Testing Challenge (2nd Edition)</a>
-- <a href="https://mp.weixin.qq.com/s/2rEqFLvkxvYWM3gW170C2w" target="_blank" rel="noopener noreferrer">The Pathless Path: Cairn AI from Penetration Testing to General Problem Solving</a>
+- <a href="https://mp.weixin.qq.com/s/2rEqFLvkxvYWM3gW170C2w" target="_blank" rel="noopener noreferrer">The Pathless Path: ThePrawnResearch AI from Penetration Testing to General Problem Solving</a>
 
 ## Getting Started
 
@@ -153,7 +153,7 @@ cp dispatch.example.yaml dispatch.yaml
  
 ### Docker Compose (recommended)
  
-Pull the base image used to build Cairn:
+Pull the base image used to build ThePrawnResearch:
  
 ```bash
 docker pull ghcr.io/astral-sh/uv:python3.13-trixie
@@ -163,7 +163,7 @@ docker pull ghcr.io/astral-sh/uv:python3.13-trixie
 docker compose up --build
 ```
  
-This starts `cairn-server` on port `8000` and `cairn-dispatcher` once the server passes its health check. The dispatcher mounts `dispatch.yaml` from the project root and connects to Docker via the host socket. Data is persisted to `./datas/cairn/`.
+This starts `theprawnresearch-server` on port `8000` and `theprawnresearch-dispatcher` once the server passes its health check. The dispatcher mounts `dispatch.yaml` from the project root and connects to Docker via the host socket. Data is persisted to `./datas/theprawnresearch/`.
 
 ### Windows Docker Desktop + Host OAuth (`codex` & `claudecode`)
 
@@ -173,34 +173,34 @@ On Windows (Docker Desktop) — or macOS/Linux — you can run workers inside Do
 2. Build the derived worker image (updates `@openai/codex` and `@anthropic-ai/claude-code` on top of `ghcr.io/oritera/cairn-worker-container:latest`):
 
 ```bash
-docker build -f container/Dockerfile.oauth -t cairn-worker-oauth:latest .
+docker build -f container/Dockerfile.oauth -t theprawnresearch-worker-oauth:latest .
 ```
 
-3. Copy the OAuth dispatcher config and start Cairn:
+3. Copy the OAuth dispatcher config and start ThePrawnResearch:
 
 ```bash
 cp dispatch.oauth.example.yaml dispatch.yaml
-docker compose up -d cairn-server
-docker compose run --rm cairn-dispatcher uv run cairn dispatch --config dispatch.yaml --startup-healthcheck-only
+docker compose up -d theprawnresearch-server
+docker compose run --rm theprawnresearch-dispatcher uv run theprawnresearch dispatch --config dispatch.yaml --startup-healthcheck-only
 docker compose up --build
 ```
 
 Notes for Windows Docker Desktop & OAuth mode:
 - **Networking (`network_mode: bridge`)**: On Docker Desktop for Windows, `network_mode: host` attaches to the Docker Desktop Linux VM namespace rather than Windows `localhost`. `dispatch.oauth.example.yaml` defaults to `bridge`; target services on Windows `localhost` using `host.docker.internal`.
-- **Isolated credential seeding**: `docker-compose.yaml` mounts your host `.codex/`, `.claude/`, and `.claude.json` **read-only** into `cairn-dispatcher` (`/cairn-oauth/...`), which copies sanitized credentials (`0600`, owned by `kali`) into each project container on creation/restart so parallel workers never corrupt host state. Override source paths via `CAIRN_CODEX_DIR`, `CAIRN_CLAUDE_DIR`, or `CAIRN_CLAUDE_JSON`.
-- **Token refresh & account changes**: Fresh host tokens are copied when a project container is created or restarted. If your host access/refresh token expires or you re-login on the host (especially `.claude.json`), run `docker compose restart cairn-dispatcher` so Compose picks up the updated host `.claude.json`. Subscription usage quotas (such as Claude rate limits) still apply per account.
+- **Isolated credential seeding**: `docker-compose.yaml` mounts your host `.codex/`, `.claude/`, and `.claude.json` **read-only** into `theprawnresearch-dispatcher` (`/theprawnresearch-oauth/...`), which copies sanitized credentials (`0600`, owned by `kali`) into each project container on creation/restart so parallel workers never corrupt host state. Override source paths via `THEPRAWNRESEARCH_CODEX_DIR`, `THEPRAWNRESEARCH_CLAUDE_DIR`, or `THEPRAWNRESEARCH_CLAUDE_JSON`.
+- **Token refresh & account changes**: Fresh host tokens are copied when a project container is created or restarted. If your host access/refresh token expires or you re-login on the host (especially `.claude.json`), run `docker compose restart theprawnresearch-dispatcher` so Compose picks up the updated host `.claude.json`. Subscription usage quotas (such as Claude rate limits) still apply per account.
  
 ### Manual
  
 ```bash
 # Start the server
-uv run --project cairn cairn serve
+uv run --project theprawnresearch theprawnresearch serve
  
 # Run the dispatcher
-uv run --project cairn cairn dispatch --config dispatch.yaml
+uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml
  
 # Run startup health checks only
-uv run --project cairn cairn dispatch --config dispatch.yaml --startup-healthcheck-only
+uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml --startup-healthcheck-only
 ```
 
 ### Local mode (no Docker)
@@ -211,10 +211,10 @@ Instead of one container per project, workers can run directly on the dispatcher
 cp dispatch.local.example.yaml dispatch.yaml
 
 # Start the server
-uv run --project cairn cairn serve
+uv run --project theprawnresearch theprawnresearch serve
 
 # Run the dispatcher on the same host, where the CLIs are installed and logged in
-uv run --project cairn cairn dispatch --config dispatch.yaml
+uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml
 ```
 
 Local mode is selected by `runtime.execution: local` (see `dispatch.local.example.yaml`). On startup the dispatcher checks each configured worker CLI is installed and runnable, and reminds you they must already be logged in. Each project gets an isolated working directory under `local.workspace_root` (default: the dispatcher's current directory). Run the dispatcher directly on the host — not inside Docker — since the agents run with your user's permissions and no sandbox.
@@ -224,14 +224,14 @@ Local mode is selected by `runtime.execution: local` (see `dispatch.local.exampl
 Run the fast regression suite without Docker or live model endpoints:
 
 ```bash
-uv run --project cairn --group dev pytest
+uv run --project theprawnresearch --group dev pytest
 ```
 
 ## Disclaimer
 
-Cairn is a general-purpose problem-solving engine. Although it supports penetration testing, CTF solving, security assessment, and vulnerability research workflows, it is intended to be used only in environments where you have explicit authorization to operate.
+ThePrawnResearch is a general-purpose problem-solving engine. Although it supports penetration testing, CTF solving, security assessment, and vulnerability research workflows, it is intended to be used only in environments where you have explicit authorization to operate.
 
-You are solely responsible for how you use this project. Do not use Cairn against systems, networks, applications, or data without clear prior permission from the owner or operator. Unauthorized security testing, exploitation, or data access may be illegal and may cause harm.
+You are solely responsible for how you use this project. Do not use ThePrawnResearch against systems, networks, applications, or data without clear prior permission from the owner or operator. Unauthorized security testing, exploitation, or data access may be illegal and may cause harm.
 
 The developers and contributors of this project do not endorse or accept responsibility for any misuse, abuse, damage, loss, or legal consequences arising from its use. By using this project, you agree to ensure that your activities comply with all applicable laws, regulations, contractual obligations, and professional or organizational policies in your jurisdiction.
 

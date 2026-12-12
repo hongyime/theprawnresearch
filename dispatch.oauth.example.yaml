@@ -1,5 +1,5 @@
-# Cairn server API endpoint (use "http://cairn-server:8000" under Docker Compose).
-server: "http://cairn-server:8000"
+# ThePrawnResearch server API endpoint (use "http://theprawnresearch-server:8000" under Docker Compose).
+server: "http://theprawnresearch-server:8000"
 
 runtime:
   # Scheduler tick interval in seconds.
@@ -14,7 +14,7 @@ runtime:
   healthcheck_timeout: 20
   # "startup_only" verifies OAuth credential files exist & parse cleanly at startup (0 tokens burned).
   worker_healthcheck: "startup_only"
-  # Prompt set loaded from cairn/src/cairn/dispatcher/prompts/.
+  # Prompt set loaded from theprawnresearch/src/theprawnresearch/dispatcher/prompts/.
   prompt_group: "default"
 
 tasks:
@@ -30,19 +30,19 @@ tasks:
 
 container:
   # Derived worker image with updated @openai/codex and @anthropic-ai/claude-code CLIs:
-  #   docker build -f container/Dockerfile.oauth -t cairn-worker-oauth:latest .
-  image: "cairn-worker-oauth:latest"
+  #   docker build -f container/Dockerfile.oauth -t theprawnresearch-worker-oauth:latest .
+  image: "theprawnresearch-worker-oauth:latest"
   # On Windows Docker Desktop, "host" attaches to the Linux VM namespace rather than Windows localhost.
   # Use "bridge" by default; target services on Windows localhost via host.docker.internal.
   network_mode: "bridge"
   # "stop" keeps finished containers for inspection; "remove" is cleaner but loses post-run state.
   completed_action: "stop"
-  # Container-side paths mounted read-only into cairn-dispatcher via docker-compose.yaml
+  # Container-side paths mounted read-only into theprawnresearch-dispatcher via docker-compose.yaml
   # and seeded isolated (0600, kali:kali) into each project worker container on create/start.
   oauth:
-    codex_auth_path: "/cairn-oauth/codex/auth.json"
-    claude_credentials_path: "/cairn-oauth/claude/.credentials.json"
-    claude_root_path: "/cairn-oauth/claude.json"
+    codex_auth_path: "/theprawnresearch-oauth/codex/auth.json"
+    claude_credentials_path: "/theprawnresearch-oauth/claude/.credentials.json"
+    claude_root_path: "/theprawnresearch-oauth/claude.json"
 
 workers:
   # Worker priority is ascending: lower numbers are preferred first.

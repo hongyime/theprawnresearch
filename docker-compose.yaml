@@ -1,14 +1,14 @@
 services:
-  cairn-server:
+  theprawnresearch-server:
     build:
       context: .
       dockerfile: Dockerfile
-    image: cairn-app
-    container_name: cairn-server
+    image: theprawnresearch-app
+    container_name: theprawnresearch-server
     ports:
       - "8000:8000"
     volumes:
-      - ./datas/cairn/:/root/.local/share/cairn/
+      - ./datas/theprawnresearch/:/root/.local/share/theprawnresearch/
     healthcheck:
       test:
         - "CMD"
@@ -20,21 +20,21 @@ services:
       retries: 12
       start_period: 3s
     restart: unless-stopped
-    command: ["uv", "run", "cairn", "serve", "--host", "0.0.0.0", "--no-access-log"]
-  cairn-dispatcher:
+    command: ["uv", "run", "theprawnresearch", "serve", "--host", "0.0.0.0", "--no-access-log"]
+  theprawnresearch-dispatcher:
     build:
       context: .
       dockerfile: Dockerfile
-    image: cairn-app
-    container_name: cairn-dispatcher
+    image: theprawnresearch-app
+    container_name: theprawnresearch-dispatcher
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./dispatch.yaml:/cairn/dispatch.yaml
-      - ${CAIRN_CODEX_DIR:-${USERPROFILE:-~}/.codex}:/cairn-oauth/codex:ro
-      - ${CAIRN_CLAUDE_DIR:-${USERPROFILE:-~}/.claude}:/cairn-oauth/claude:ro
-      - ${CAIRN_CLAUDE_JSON:-${USERPROFILE:-~}/.claude.json}:/cairn-oauth/claude.json:ro
+      - ./dispatch.yaml:/theprawnresearch/dispatch.yaml
+      - ${THEPRAWNRESEARCH_CODEX_DIR:-${USERPROFILE:-~}/.codex}:/theprawnresearch-oauth/codex:ro
+      - ${THEPRAWNRESEARCH_CLAUDE_DIR:-${USERPROFILE:-~}/.claude}:/theprawnresearch-oauth/claude:ro
+      - ${THEPRAWNRESEARCH_CLAUDE_JSON:-${USERPROFILE:-~}/.claude.json}:/theprawnresearch-oauth/claude.json:ro
     depends_on:
-      cairn-server:
+      theprawnresearch-server:
         condition: service_healthy
     restart: unless-stopped
-    command: ["uv", "run", "cairn", "dispatch", "--config", "dispatch.yaml"]
+    command: ["uv", "run", "theprawnresearch", "dispatch", "--config", "dispatch.yaml"]

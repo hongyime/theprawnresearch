@@ -29,4 +29,4 @@ Seed STANDARDS.md (authoritative fleet standards manifest) so new repos created 
 - Trunk-based: commit directly to main, merge feature branches promptly and delete them. No long-lived branches.
 - docs/research/ is GITIGNORED (private): exactly one MD per research topic, docs/research/NN-<slug>.md. Gitignored files do not travel with clone - copy manually between fleet machines. Never force-add.
 - Upstream sync: GitHub Sync fork button (or enable Actions daily sync-upstream.yml).
-- Rename cairn to theprawnresearch (package, CLI, docker, env, DB path) in progress; preserve data by copying DB files before switching.
+- Rename theprawnresearch to theprawnresearch (package, CLI, docker, env, DB path) in progress; preserve data by copying DB files before switching.
