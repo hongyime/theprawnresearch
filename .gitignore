@@ -5,3 +5,7 @@ __pycache__/
 datas/
 dispatch.yaml
 docs/research/
+
+.env
+.env.*
+!.env.example
