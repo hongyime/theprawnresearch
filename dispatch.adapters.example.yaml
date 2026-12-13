@@ -1,0 +1,90 @@
+# Example dispatcher config with one worker per adapter (docs/specs/worker-adapters.md).
+# Replace every REPLACE_ME value with a real key before use; never commit real keys.
+server: "http://theprawnresearch-server:8000"
+
+runtime:
+  interval: 3
+  max_workers: 8
+  max_running_projects: 3
+  max_project_workers: 4
+  healthcheck_timeout: 20
+  worker_healthcheck: "startup_only"
+  prompt_group: "default"
+
+tasks:
+  bootstrap:
+    timeout: 300
+    conclude_timeout: 90
+  reason:
+    timeout: 300
+    max_intents: 2
+  explore:
+    timeout: 300
+    conclude_timeout: 90
+
+container:
+  image: "theprawnresearch-worker-oauth:latest"
+  network_mode: "bridge"
+  completed_action: "stop"
+
+workers:
+  - name: "kiro_main"
+    type: "kiro"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 0
+    env:
+      KIRO_API_KEY: "REPLACE_ME"
+
+  - name: "opencode_main"
+    type: "opencode"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 1
+    env:
+      OPENCODE_MODEL: "anthropic/claude-sonnet-4-5"
+      ANTHROPIC_API_KEY: "REPLACE_ME"
+
+  - name: "deepseek_main"
+    type: "deepseek"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 2
+    env:
+      DEEPSEEK_API_KEY: "REPLACE_ME"
+      DEEPSEEK_MODEL: "deepseek-flash"
+
+  - name: "cursor_main"
+    type: "cursor"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 3
+    env:
+      CURSOR_API_KEY: "REPLACE_ME"
+      CURSOR_MODEL: "auto"
+
+  - name: "kimi_main"
+    type: "kimi"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 4
+    env:
+      KIMI_API_KEY: "REPLACE_ME"
+      KIMI_MODEL: "kimi-code/kimi-for-coding"
+
+  - name: "crush_main"
+    type: "crush"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 5
+    env:
+      CRUSH_MODEL: "anthropic/claude-sonnet-4-5"
+      ANTHROPIC_API_KEY: "REPLACE_ME"
+
+  - name: "copilot_main"
+    type: "copilot"
+    task_types: [bootstrap, reason, explore]
+    max_running: 1
+    priority: 6
+    env:
+      COPILOT_GITHUB_TOKEN: "REPLACE_ME"
