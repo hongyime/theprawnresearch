@@ -9,7 +9,15 @@ from pydantic import ValidationError
 from theprawnresearch.dispatcher.config import DispatchConfig, OAuthCredentialsConfig, WorkerConfig, validate_prompt_resources
 from theprawnresearch.dispatcher.workers.adapters.claudecode import ClaudeCodeDriver
 from theprawnresearch.dispatcher.workers.adapters.codex import CodexDriver
+from theprawnresearch.dispatcher.workers.adapters.copilot import CopilotDriver
+from theprawnresearch.dispatcher.workers.adapters.crush import CrushDriver
+from theprawnresearch.dispatcher.workers.adapters.cursor import CursorDriver
+from theprawnresearch.dispatcher.workers.adapters.deepseek import DeepSeekDriver
+from theprawnresearch.dispatcher.workers.adapters.kiro import KiroDriver
+from theprawnresearch.dispatcher.workers.adapters.kimi import KimiDriver
+from theprawnresearch.dispatcher.workers.adapters.opencode import OpencodeDriver
 from theprawnresearch.dispatcher.workers.adapters.pi import PiDriver
+from theprawnresearch.dispatcher.workers.registry import get_driver
 
 from conftest import make_config
 
@@ -334,6 +342,232 @@ def test_shipped_oauth_example_config_is_valid() -> None:
     assert config.container.network_mode == "bridge"
     assert config.container.oauth is not None
     assert [w.auth for w in config.workers] == ["oauth", "oauth"]
+
+
+def test_shipped_adapters_example_config_is_valid() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    config = DispatchConfig.load(repo_root / "dispatch.adapters.example.yaml")
+
+    assert config.runtime.execution == "container"
+    assert {w.type for w in config.workers} == {
+        "kiro",
+        "opencode",
+        "deepseek",
+        "cursor",
+        "kimi",
+        "crush",
+        "copilot",
+    }
+
+
+def _adapter_worker(worker_type: str, env: dict[str, str] | None = None) -> WorkerConfig:
+    return WorkerConfig.model_validate(
+        {
+            "name": f"{worker_type}-w",
+            "type": worker_type,
+            "task_types": ["explore"],
+            "max_running": 1,
+            "priority": 0,
+            "env": env or {},
+        }
+    )
+
+
+def test_opencode_driver_argv_and_jsonl_extract() -> None:
+    worker = _adapter_worker("opencode", {"OPENCODE_MODEL": "anthropic/claude-test"})
+    driver = OpencodeDriver()
+
+    execute = driver.build_execute(worker, "prompt", "sess-1")
+    assert execute.argv == [
+        "opencode",
+        "run",
+        "--standalone",
+        "--format",
+        "json",
+        "--auto",
+        "--model",
+        "anthropic/claude-test",
+        "--session",
+        "sess-1",
+        "prompt",
+    ]
+    assert execute.session == "sess-1"
+    assert driver.build_conclude(worker, "again", "sess-1")[-1] == "again"
+
+    stdout = (
+        '{"type":"step_start","sessionID":"s9","part":{}}\n'
+        '{"type":"text","sessionID":"s9","part":{"text":"{\\"ok\\":true}"}}\n'
+    )
+    assert driver.extract_session(None, stdout, "") == "s9"
+    assert driver.extract_response_text(stdout, "") == '{"ok":true}'
+
+
+def test_kiro_driver_argv_and_result_extract() -> None:
+    driver = KiroDriver()
+    plain = _adapter_worker("kiro", {"KIRO_API_KEY": "k"})
+    assert driver.build_execute(plain, "prompt", None).argv == [
+        "kiro-cli",
+        "chat",
+        "--no-interactive",
+        "--trust-all-tools",
+        "--output-format",
+        "stream-json",
+        "prompt",
+    ]
+    worker = _adapter_worker("kiro", {"KIRO_API_KEY": "k", "KIRO_MODEL": "kiro-test"})
+    conclude = driver.build_conclude(worker, "prompt", "sess-1")
+    assert conclude[-5:] == ["--model", "kiro-test", "--resume-id", "sess-1", "prompt"]
+
+    stdout = (
+        json.dumps({"type": "sessionUpdate", "data": {"sessionId": "ks1", "update": {"sessionUpdate": "agent_message_chunk", "content": '{"a":1}'}}}) + "\n"
+        + json.dumps({"type": "runFinished", "data": {"sessionId": "ks1", "status": "success", "finalText": '{"a":1}'}}) + "\n"
+    )
+    assert driver.extract_session(None, stdout, "") == "ks1"
+    assert driver.extract_response_text(stdout, "") == '{"a":1}'
+
+
+def test_copilot_driver_extracts_delta_content_chunks() -> None:
+    driver = CopilotDriver()
+    stdout = (
+        json.dumps({"type": "assistant.message_delta", "data": {"deltaContent": '{"accepted":'}}) + "\n"
+        + json.dumps({"type": "assistant.message_delta", "data": {"deltaContent": "true}"}}) + "\n"
+    )
+    assert driver.extract_response_text(stdout, "") == '{"accepted":true}'
+
+
+def test_cursor_driver_argv_and_result_extract() -> None:
+    worker = _adapter_worker("cursor", {"CURSOR_API_KEY": "k", "CURSOR_MODEL": "auto"})
+    driver = CursorDriver()
+
+    assert driver.build_execute(worker, "prompt", None).argv == [
+        "agent",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--force",
+        "--model",
+        "auto",
+        "prompt",
+    ]
+    conclude = driver.build_conclude(worker, "prompt", "sess-1")
+    assert conclude[-3:] == ["--resume", "sess-1", "prompt"]
+
+    stdout = json.dumps({"type": "result", "result": '{"b":2}', "session_id": "cs1"}) + "\n"
+    assert driver.extract_session(None, stdout, "") == "cs1"
+    assert driver.extract_response_text(stdout, "") == '{"b":2}'
+
+
+def test_kimi_driver_container_wrapper_and_local_argv() -> None:
+    worker = _adapter_worker("kimi", {"KIMI_API_KEY": "k", "KIMI_MODEL": "kimi-model"})
+    driver = KimiDriver()
+    session = driver.prepare_session()
+
+    argv = driver.build_execute(worker, "prompt", session).argv
+    assert argv[:2] == ["/bin/sh", "-lc"]
+    assert "KIMI_CODE_HOME" in argv[2]
+    assert "api_key_env" in argv[2]
+    assert argv[3] == "--"
+    assert argv[4].endswith("theprawnresearch-kimi/kimi-w")
+    assert argv[5:] == ["-p", "--output-format", "stream-json", "--yolo", "-m", "kimi-model", "-S", session, "prompt"]
+
+    local_argv = KimiDriver(local=True).build_execute(worker, "prompt", session).argv
+    assert local_argv[0] == "kimi"
+    assert local_argv[1:] == argv[5:]
+
+
+def test_crush_driver_seeded_session_argv() -> None:
+    worker = _adapter_worker("crush", {"CRUSH_MODEL": "anthropic/claude-test"})
+    driver = CrushDriver()
+    session = driver.prepare_session()
+
+    execute = driver.build_execute(worker, "prompt", session)
+    assert execute.argv == [
+        "crush",
+        "run",
+        "--quiet",
+        "--model",
+        "anthropic/claude-test",
+        "--reasoning-effort",
+        "high",
+        "--session",
+        session,
+        "prompt",
+    ]
+    assert driver.build_conclude(worker, "again", session) == execute.argv[:-1] + ["again"]
+
+
+def test_copilot_driver_execute_and_conclude_argv() -> None:
+    worker = _adapter_worker("copilot", {"COPILOT_GITHUB_TOKEN": "t", "COPILOT_MODEL": "copilot-test"})
+    driver = CopilotDriver()
+    session = driver.prepare_session()
+
+    assert driver.build_execute(worker, "prompt", session).argv == [
+        "copilot",
+        "--output-format=json",
+        "--allow-all-tools",
+        "--session-id",
+        session,
+        "--model=copilot-test",
+        "-p",
+        "prompt",
+    ]
+    assert driver.build_conclude(worker, "prompt", session) == [
+        "copilot",
+        "--output-format=json",
+        "--allow-all-tools",
+        "--resume",
+        session,
+        "--model=copilot-test",
+        "-p",
+        "prompt",
+    ]
+
+
+def test_deepseek_driver_argv_embeds_chat_client() -> None:
+    worker = _adapter_worker("deepseek", {"DEEPSEEK_API_KEY": "k", "DEEPSEEK_MODEL": "deepseek-flash"})
+    driver = DeepSeekDriver()
+    session = driver.prepare_session()
+
+    argv = driver.build_execute(worker, "prompt", session).argv
+    assert argv[0] == "python3"
+    assert argv[1] == "-c"
+    assert "/chat/completions" in argv[2]
+    assert argv[3].endswith("theprawnresearch-deepseek/deepseek-w")
+    assert argv[4] == session
+    assert argv[5] == "prompt"
+    assert driver.build_conclude(worker, "again", session)[-1] == "again"
+
+    local_argv = DeepSeekDriver(local=True).build_execute(worker, "prompt", session).argv
+    assert "python" in local_argv[0].lower()
+
+
+def test_registry_covers_new_adapter_types_and_rejects_oauth() -> None:
+    expected_binary = {
+        "kiro": "kiro-cli",
+        "opencode": "opencode",
+        "cursor": "agent",
+        "kimi": "kimi",
+        "crush": "crush",
+        "copilot": "copilot",
+    }
+    for worker_type, binary in expected_binary.items():
+        assert get_driver(worker_type).type_name == worker_type
+        assert get_driver(worker_type, "local").local_binary() == binary
+    assert get_driver("deepseek").type_name == "deepseek"
+    assert "python" in (get_driver("deepseek", "local").local_binary() or "").lower()
+
+    for worker_type in ("kiro", "opencode", "deepseek", "cursor", "kimi", "crush", "copilot"):
+        with pytest.raises(ValidationError, match="does not support auth='oauth'"):
+            WorkerConfig.model_validate(
+                {
+                    "name": f"{worker_type}-oauth",
+                    "type": worker_type,
+                    "auth": "oauth",
+                    "task_types": ["explore"],
+                    "max_running": 1,
+                    "priority": 0,
+                }
+            )
 
 
 

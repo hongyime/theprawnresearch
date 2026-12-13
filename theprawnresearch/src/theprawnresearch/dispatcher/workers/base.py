@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import abc
+import json
 import re
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from theprawnresearch.dispatcher.config import WorkerConfig
 from theprawnresearch.dispatcher.workers.health import HealthResult
@@ -69,3 +71,19 @@ class RegexSessionDriver(WorkerDriver):
         if match:
             return match.group(1)
         return None
+
+
+def iter_jsonl(stdout: str) -> list[dict[str, Any]]:
+    """Parse newline-delimited JSON objects from a CLI's stdout, skipping non-JSON lines."""
+    events: list[dict[str, Any]] = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            events.append(payload)
+    return events

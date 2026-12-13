@@ -11,7 +11,19 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 TaskType = Literal["reason", "explore", "bootstrap"]
-WorkerType = Literal["claudecode", "codex", "pi", "mock"]
+WorkerType = Literal[
+    "claudecode",
+    "codex",
+    "pi",
+    "mock",
+    "kiro",
+    "opencode",
+    "deepseek",
+    "cursor",
+    "kimi",
+    "crush",
+    "copilot",
+]
 AuthMode = Literal["api_key", "oauth"]
 CompletedAction = Literal["remove", "stop"]
 WorkerHealthcheckMode = Literal["startup_and_task", "startup_only", "disabled"]
@@ -41,6 +53,22 @@ WORKER_ENV_KEYS: dict[WorkerType, tuple[str, ...]] = {
         "PI_PROVIDER_API",
     ),
     "mock": (),
+    "kiro": ("KIRO_API_KEY",),
+    "opencode": ("OPENCODE_MODEL",),
+    "deepseek": (
+        "DEEPSEEK_API_KEY",
+        "DEEPSEEK_MODEL",
+    ),
+    "cursor": (
+        "CURSOR_API_KEY",
+        "CURSOR_MODEL",
+    ),
+    "kimi": (
+        "KIMI_API_KEY",
+        "KIMI_MODEL",
+    ),
+    "crush": ("CRUSH_MODEL",),
+    "copilot": ("COPILOT_GITHUB_TOKEN",),
 }
 
 DEFAULT_PROMPT_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {

@@ -8,7 +8,14 @@ from theprawnresearch.dispatcher.config import DispatchConfig, OAuthCredentialsC
 from theprawnresearch.dispatcher.runtime.startup_healthcheck import run_startup_healthchecks
 from theprawnresearch.dispatcher.workers.adapters.claudecode import ClaudeCodeDriver
 from theprawnresearch.dispatcher.workers.adapters.codex import CodexDriver
+from theprawnresearch.dispatcher.workers.adapters.copilot import CopilotDriver
+from theprawnresearch.dispatcher.workers.adapters.crush import CrushDriver
+from theprawnresearch.dispatcher.workers.adapters.cursor import CursorDriver
+from theprawnresearch.dispatcher.workers.adapters.deepseek import DeepSeekDriver
+from theprawnresearch.dispatcher.workers.adapters.kiro import KiroDriver
+from theprawnresearch.dispatcher.workers.adapters.kimi import KimiDriver
 from theprawnresearch.dispatcher.workers.adapters.mock import MockDriver
+from theprawnresearch.dispatcher.workers.adapters.opencode import OpencodeDriver
 from theprawnresearch.dispatcher.workers.adapters.pi import PiDriver
 from theprawnresearch.dispatcher.workers.health import http_ping, proxies_from_env
 
@@ -328,3 +335,44 @@ def test_run_startup_healthchecks_supports_mixed_oauth_and_api_or_mock_workers(t
     assert results["claude-oauth"].ok
     assert results["claude-api"].ok
     assert captured["url"] == "http://api/v1/messages"
+
+
+def test_deepseek_check_health_hits_chat_completions(monkeypatch) -> None:
+    captured = _capture_post(monkeypatch, _Resp(200))
+    worker = _worker("deepseek", {"DEEPSEEK_API_KEY": "k", "DEEPSEEK_MODEL": "deepseek-flash"})
+
+    result = DeepSeekDriver().check_health(worker, timeout=5)
+
+    assert result.ok
+    assert captured["url"] == "https://api.deepseek.com/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer k"
+    assert captured["json"]["model"] == "deepseek-flash"
+
+
+def test_opencode_check_health_pings_provider_from_model(monkeypatch) -> None:
+    captured = _capture_post(monkeypatch, _Resp(200))
+    worker = _worker("opencode", {"OPENCODE_MODEL": "anthropic/claude-test", "ANTHROPIC_API_KEY": "k"})
+
+    result = OpencodeDriver().check_health(worker, timeout=5)
+
+    assert result.ok
+    assert captured["url"] == "https://api.anthropic.com/v1/messages"
+    assert captured["json"]["model"] == "claude-test"
+
+
+def test_crush_check_health_pings_openai_provider(monkeypatch) -> None:
+    captured = _capture_post(monkeypatch, _Resp(200))
+    worker = _worker("crush", {"CRUSH_MODEL": "openai/gpt-test", "OPENAI_API_KEY": "k"})
+
+    result = CrushDriver().check_health(worker, timeout=5)
+
+    assert result.ok
+    assert captured["url"] == "https://api.openai.com/v1/chat/completions"
+    assert captured["json"]["model"] == "gpt-test"
+
+
+def test_kimi_cursor_kiro_copilot_check_health_env_presence() -> None:
+    assert KimiDriver().check_health(_worker("kimi", {"KIMI_API_KEY": "k", "KIMI_MODEL": "m"}), timeout=5).ok
+    assert CursorDriver().check_health(_worker("cursor", {"CURSOR_API_KEY": "k", "CURSOR_MODEL": "auto"}), timeout=5).ok
+    assert KiroDriver().check_health(_worker("kiro", {"KIRO_API_KEY": "k"}), timeout=5).ok
+    assert CopilotDriver().check_health(_worker("copilot", {"COPILOT_GITHUB_TOKEN": "t"}), timeout=5).ok
