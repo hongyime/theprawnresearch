@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import signal
 import subprocess
 import threading
@@ -48,8 +49,13 @@ class LocalProcess:
         self._kill_lock = threading.Lock()
 
     def start(self) -> None:
+        command = self.command
+        if os.name == "nt" and command:
+            resolved = shutil.which(command[0])
+            if resolved:
+                command = [resolved, *command[1:]]
         self._process = subprocess.Popen(
-            self.command,
+            command,
             cwd=self._cwd,
             env=self.env,
             stdout=subprocess.PIPE,

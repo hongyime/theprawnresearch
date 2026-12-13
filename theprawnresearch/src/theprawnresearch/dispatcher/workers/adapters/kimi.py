@@ -37,13 +37,13 @@ class KimiDriver(SeedSessionDriver):
         return "KIMI_API_KEY env present" if worker.env.get("KIMI_API_KEY") else "kimi host config"
 
     def _inner_argv(self, worker: WorkerConfig, prompt: str, session: str | None) -> list[str]:
-        argv = ["-p", "--output-format", "stream-json", "--yolo"]
+        argv = ["--output-format", "stream-json"]
         model = worker.env.get("KIMI_MODEL", "").strip()
         if model:
             argv.extend(["-m", model])
         if session:
             argv.extend(["-S", session])
-        argv.append(prompt)
+        argv.extend(["--prompt", prompt])
         return argv
 
     def _argv(self, worker: WorkerConfig, prompt: str, session: str | None) -> list[str]:

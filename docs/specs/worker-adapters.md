@@ -94,12 +94,12 @@ pi `--force` — base already ships pi) + curl installers run as `kali` via `sud
 - **kiro: PASS** — logged in, stream-json exit 0; final text is `runFinished.data.finalText`, session id is `data.sessionId` (extractor hardened to match; golden test added).
 - **opencode: PASS** (host 1.19.3, without `--standalone` which is v2/image-only; JSONL `text` event `part.text` confirmed live; first `--format json` attempt hit a transient server error, retry passed).
 - **copilot: PASS** — exit 0; text streams as `assistant.message_delta` `data.deltaContent` chunks (extractor hardened; golden test added).
-- **cursor: BLOCKED auth** — `agent status`: not logged in, no `CURSOR_API_KEY`. Driver argv accepted (failure is auth, not flags).
-- **crush: BLOCKED provider** — host config targets AWS Bedrock (403 invalid token). Driver argv accepted.
-- **kimi: BLOCKED version skew** — host kimi 0.39.1 predates Kimi Code 2.x flags (`stream-json` unknown command); image pins 2.10.0.
+- **cursor: PASS (round 2, 2026-12-13)** — after `agent login`, `agent status` shows logged in and a stream-json tiny run exits 0. Container mode still needs `CURSOR_API_KEY` (or future seeding); local mode uses the host login directly.
+- **crush: BLOCKED quota/model** — `crush login copilot` done; copilot Claude models return "not supported" on this plan, `copilot/gpt-4o-mini` returns quota-exceeded, and the default Bedrock config 403s. Login itself works; a usable model/quota is pending.
+- **kimi: BLOCKED subscription** — host kimi is Kimi Code CLI 0.39.1 (same product, older build than image 2.10.0). Live runs exposed a driver bug: bare `-p` swallows the next flag, and `--yolo` conflicts with prompt mode — driver fixed to `--output-format stream-json ... --prompt <prompt>` with no `--yolo`. Stream then parses but fails authz: current subscription has no Kimi Code access (403 upgrade gate).
 - **deepseek: BLOCKED no key** — `/models` returns 401 unauthenticated; stub-server e2e (eval §6) PASS.
 
-Remaining live gaps need: Cursor login or `CURSOR_API_KEY`, working Crush provider creds, Kimi Code 2.x host install or platform key, `DEEPSEEK_API_KEY`.
+Remaining live gaps: Cursor container-mode key/seeding; Kimi plan upgrade or platform key; Crush quota/model entitlement; DeepSeek key.
 
 ### P3 outcomes (2026-12-13)
 

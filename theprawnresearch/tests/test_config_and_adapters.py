@@ -469,7 +469,7 @@ def test_kimi_driver_container_wrapper_and_local_argv() -> None:
     assert "api_key_env" in argv[2]
     assert argv[3] == "--"
     assert argv[4].endswith("theprawnresearch-kimi/kimi-w")
-    assert argv[5:] == ["-p", "--output-format", "stream-json", "--yolo", "-m", "kimi-model", "-S", session, "prompt"]
+    assert argv[5:] == ["--output-format", "stream-json", "-m", "kimi-model", "-S", session, "--prompt", "prompt"]
 
     local_argv = KimiDriver(local=True).build_execute(worker, "prompt", session).argv
     assert local_argv[0] == "kimi"
