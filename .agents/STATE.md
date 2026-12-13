@@ -41,3 +41,15 @@ Seed STANDARDS.md (authoritative fleet standards manifest) so new repos created 
 - 04 UniQlo SG: live-probed Commerce API (curl_cffi works; Akamai TLS gate), catalogue 2,009 listings, packshot = image entries without `model[]` (main, else sub). Per-store stock endpoint still unresolved. Doc: `docs/research/04-uniqlo-sg-product-tracker.md`. Scaffold repo created + pushed: hongyime/uniqlosgproducts (daily cron, scraper proof 20/20 packshots, 30 stores).
 - 05 Xiaomi C400: capability map + software-only path verdict — no SW-only custom firmware (OpenIPC/Thingino need opening, no C400 profiles); TASZK WiFi RCE + cloud jailbreak is the SW-only local path. Doc: `docs/research/05-xiaomi-c400-local-firmware.md`. Check installed fw version before any attempt (patch status unknown).
 - Docker host pruned same day (~42 GB reclaimed); theprawnresearch stack rebuilt healthy on :8000 with 3 projects intact.
+## 2026-12-13 - E14 stack up (Prawn-E14)
+- `docker compose up -d --build` done interactively on E14 (SSH sessions can't use the Docker Desktop credential helper: `credsStore: desktop` needs the interactive logon session). Server healthy on :8000, `GET /projects` = `[]`. Dispatcher idle (no active projects).
+- dispatch.yaml (machine-local): workers `codex_oauth` + `claudecode_oauth`, both startup-healthcheck healthy 2026-12-13 (oauth ready, 0 tokens). Host logins: Codex via ChatGPT, Claude via claude.ai (expires 2027-01-01).
+- `.dockerignore` added (`**/.pytest_cache`): local `theprawnresearch/.pytest_cache` has broken ACLs (Access denied) and killed the first build context.
+- Worker image `theprawnresearch-worker-oauth` built 2026-12-13 (7.63 GB; Codex 0.173.0 + Claude Code 2.1.346 verified inside the image).
+- Next: create first project on E14 (origin + goal via API), monitor the graph. E14 is primary run host; other machines for code/tests. Pull --rebase before pushing from either machine.
+
+## 2026-12-13 - models pinned; Claude login broken
+- proj_001 (MusicStream), proj_002 (unifiedcollector), proj_003 (other agents) all completed on E14. Dispatcher idle, no active projects.
+- Models pinned in dispatch.yaml, dispatcher reloaded: `codex_oauth` CODEX_MODEL=gpt-5.6-terra (tested OK; gpt-5.6-luna also OK; sol/5.5/5.4/5.3-codex unsupported on ChatGPT account), `claudecode_oauth` ANTHROPIC_MODEL=claude-sonnet-4-6 UNTESTED per Bryan pick.
+- Claude host login BROKEN: `claude auth status` loggedIn:false, OAuth refresh failed in non-interactive tests; claudecode_oauth has never run a task (all completed work was codex_oauth). Bryan: interactive `claude` -> /login on E14, then retest Claude models + restart dispatcher. claudecode_oauth re-added to dispatch.yaml 2026-12-13 with ANTHROPIC_MODEL=claude-sonnet-4-6 per Bryan (login-and-go: after interactive re-login, fresh creds mount live into the dispatcher and seed new project containers - no config step or restart needed; until then, any task actually assigned to claudecode_oauth would fail auth and reclaim, but Codex priority 0/max_running 4 means Claude only engages under load).
+
