@@ -2,3 +2,6 @@
 
 - 2026-09-27: Remove the optional personal security contact and preserve private reporting guidance through a reviewed maintenance pull request.
 - 2026-12-09 Template gains githooks/pre-commit + commit-msg (ported from theprawnskills) so new repos inherit STATE.md/JOURNAL.md enforcement; AGENTS.md obligation 5 documents enabling via core.hooksPath.
+- 2026-12-13: Worker adapters expanded to 11 types (kiro/opencode/deepseek/cursor/kimi/crush/copilot added; pi already existed) with eval harness (62 PASS) and spec docs/specs/worker-adapters.md. Why: backend choice per task without losing the argv/healthcheck contract; DeepSeek via embedded API client because no stable agent CLI exists.
+- 2026-12-13: Worker image pins npm CLIs and prints curl-installed versions at build; GHCR publish made manual/opt-in (large images built locally, registry storage is metered) and renamed to theprawnresearch-* (upstream base pull unchanged).
+- 2026-12-13: Pre-merge review follow-ups: opencode local variant without --standalone (v2-only flag), anthropic health ping uses x-api-key for direct API keys, kimi container-wrapper fake-e2e added to eval, GHCR uses gha cache-to, Dockerfile fails build on missing CLI binaries.

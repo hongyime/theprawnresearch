@@ -1,3 +1,18 @@
 FROM ghcr.io/oritera/cairn-worker-container:latest
 
-RUN sudo npm install -g @openai/codex@0.173.0 @anthropic-ai/claude-code@latest
+# Pinned npm CLIs. Curl-installed CLIs (opencode, kiro-cli, agent, kimi) float to
+# latest at build time; the final step prints their versions for the build log.
+ARG CODEX_VERSION=0.173.0
+ARG CLAUDE_CODE_VERSION=2.1.346
+ARG COPILOT_VERSION=1.0.125
+ARG CRUSH_VERSION=1.0.0
+ARG PI_VERSION=1.10.0
+
+RUN sudo npm install -g @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @github/copilot@${COPILOT_VERSION} @charmland/crush@${CRUSH_VERSION}
+RUN sudo npm install -g --ignore-scripts --force @earendil-works/pi-coding-agent@${PI_VERSION}
+RUN sudo -u kali bash -c 'curl -fsSL https://opencode.ai/v2/install | bash'
+RUN sudo -u kali bash -c 'curl -fsSL https://cli.kiro.dev/install | bash'
+RUN sudo -u kali bash -c 'curl -fsSL https://cursor.com/install -fsS | bash'
+RUN sudo -u kali bash -c 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash'
+RUN sudo bash -c 'ln -sf /home/kali/.local/bin/agent /usr/local/bin/agent && ln -sf /home/kali/.local/bin/kiro-cli /usr/local/bin/kiro-cli && ln -sf /home/kali/.kimi-code/bin/kimi /usr/local/bin/kimi && ln -sf /home/kali/.opencode/bin/opencode /usr/local/bin/opencode'
+RUN bash -c 'for b in opencode kiro-cli agent kimi; do command -v $b >/dev/null || { echo "MISSING $b"; exit 1; }; echo "$b $($b --version 2>&1 | head -1)"; done'

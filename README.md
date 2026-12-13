@@ -108,7 +108,7 @@ System architecture:
 
 Workers can also run directly on the dispatcher host instead of in per-project containers — **local mode**, no Docker required. See [Local mode](#local-mode-no-docker) below.
 
-Supported worker backends: **Claude Code**, **Codex**, and **Pi**.
+Supported worker backends: **Claude Code**, **Codex**, **Pi**, **Kiro CLI**, **OpenCode**, **DeepSeek** (API client), **Cursor** (`agent`), **Kimi Code**, **Crush**, and **Muse CLI**. All run headless in container or local mode; Claude Code/Codex additionally support host-OAuth seeding, the rest use API keys via worker `env` (see `dispatch.example.yaml` and `docs/research/03-*.md`).
 
 ## Results
 

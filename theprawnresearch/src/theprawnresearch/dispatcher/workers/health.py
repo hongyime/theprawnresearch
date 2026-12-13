@@ -84,6 +84,65 @@ def check_oauth_file(
     return HealthResult(ok=True, status=None, detail=f"oauth ready ({path})")
 
 
+def check_env_keys(env: dict[str, str], keys: tuple[str, ...], label: str) -> HealthResult:
+    """Healthy when every required env key is present and non-empty (no network call).
+
+    Used by CLI adapters whose credentials have no documentable ping endpoint
+    (cursor, kimi, kiro): container mode already enforces key presence via
+    WORKER_ENV_KEYS, so this mainly guards local/startup-only checks.
+    """
+    missing = [key for key in keys if not env.get(key, "").strip()]
+    if missing:
+        return HealthResult(ok=False, status=None, detail=f"missing {label} env keys: {', '.join(missing)}")
+    return HealthResult(ok=True, status=None, detail=f"{label} env present")
+
+
+def ping_provider_model(model: str, env: dict[str, str], *, timeout: float) -> HealthResult:
+    """Ping the provider implied by a ``provider/model`` string (opencode, crush).
+
+    anthropic/openai get a real HTTP ping; any other provider falls back to
+    checking for a ``<PROVIDER>_API_KEY`` env var, since those CLIs carry their
+    own provider configuration and expose no single ping endpoint.
+    """
+    provider, _, bare_model = model.partition("/")
+    provider = provider.lower()
+    proxies = proxies_from_env(env)
+    if provider == "anthropic":
+        api_key = env.get("ANTHROPIC_API_KEY", "")
+        auth_token = env.get("ANTHROPIC_AUTH_TOKEN", "")
+        if not api_key and not auth_token:
+            return HealthResult(ok=False, status=None, detail="missing ANTHROPIC_API_KEY env")
+        base = env.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+        headers = {"anthropic-version": "2023-06-01", "content-type": "application/json"}
+        if api_key:
+            headers["x-api-key"] = api_key
+        else:
+            headers["Authorization"] = f"Bearer {auth_token}"
+        return http_ping(
+            f"{base}/v1/messages",
+            headers=headers,
+            json_body={"model": bare_model or model, "max_tokens": 10, "messages": [{"role": "user", "content": "ping"}]},
+            timeout=timeout,
+            proxies=proxies,
+        )
+    if provider == "openai":
+        key = env.get("OPENAI_API_KEY", "")
+        if not key:
+            return HealthResult(ok=False, status=None, detail="missing OPENAI_API_KEY env")
+        base = env.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        return http_ping(
+            f"{base}/chat/completions",
+            headers={"Authorization": f"Bearer {key}", "content-type": "application/json"},
+            json_body={"model": bare_model or model, "max_tokens": 10, "messages": [{"role": "user", "content": "ping"}]},
+            timeout=timeout,
+            proxies=proxies,
+        )
+    env_key = "".join(ch if ch.isalnum() else "_" for ch in provider.upper()).strip("_") + "_API_KEY"
+    if env.get(env_key, "").strip():
+        return HealthResult(ok=True, status=None, detail=f"{provider} API key present (no ping)")
+    return HealthResult(ok=False, status=None, detail=f"missing {env_key} env for provider {provider or '<unknown>'}")
+
+
 def _clip(text: str) -> str:
     compact = " ".join(text.split())
     return compact if len(compact) <= DETAIL_LIMIT else compact[:DETAIL_LIMIT] + "..."

@@ -1,0 +1,35 @@
+name: CI
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "theprawnresearch/**"
+      - "scripts/eval_adapters.py"
+      - "dispatch*.yaml"
+      - ".github/workflows/ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "theprawnresearch/**"
+      - "scripts/eval_adapters.py"
+      - "dispatch*.yaml"
+      - ".github/workflows/ci.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - name: Run tests
+        run: uv run --project theprawnresearch --group dev pytest -q
+      - name: Run adapter eval (host sections)
+        run: uv run --project theprawnresearch python scripts/eval_adapters.py --skip-docker
