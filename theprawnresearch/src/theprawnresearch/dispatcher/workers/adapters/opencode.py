@@ -8,6 +8,9 @@ from theprawnresearch.dispatcher.workers.health import HealthResult, ping_provid
 class OpencodeDriver(WorkerDriver):
     type_name = "opencode"
 
+    def __init__(self, local: bool = False):
+        self.local = local
+
     def local_binary(self) -> str | None:
         return "opencode"
 
@@ -21,7 +24,9 @@ class OpencodeDriver(WorkerDriver):
         return f"opencode provider ping (model={worker.env.get('OPENCODE_MODEL', '<host config>')})"
 
     def _argv(self, worker: WorkerConfig, prompt: str, session: str | None) -> list[str]:
-        argv = ["opencode", "run", "--standalone", "--format", "json", "--auto"]
+        argv = ["opencode", "run", "--format", "json", "--auto"]
+        if not self.local:
+            argv.insert(2, "--standalone")
         model = worker.env.get("OPENCODE_MODEL", "").strip()
         if model:
             argv.extend(["--model", model])

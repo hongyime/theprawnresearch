@@ -48,7 +48,7 @@ LOCAL_DRIVERS: dict[str, WorkerDriver] = {
     "pi": PiDriver(local=True),
     "mock": _MOCK,
     "kiro": _KIRO,
-    "opencode": _OPENCODE,
+    "opencode": OpencodeDriver(local=True),
     "deepseek": DeepSeekDriver(local=True),
     "cursor": _CURSOR,
     "kimi": KimiDriver(local=True),

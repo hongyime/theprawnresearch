@@ -108,17 +108,19 @@ def ping_provider_model(model: str, env: dict[str, str], *, timeout: float) -> H
     provider = provider.lower()
     proxies = proxies_from_env(env)
     if provider == "anthropic":
-        key = env.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN", "")
-        if not key:
+        api_key = env.get("ANTHROPIC_API_KEY", "")
+        auth_token = env.get("ANTHROPIC_AUTH_TOKEN", "")
+        if not api_key and not auth_token:
             return HealthResult(ok=False, status=None, detail="missing ANTHROPIC_API_KEY env")
         base = env.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+        headers = {"anthropic-version": "2023-06-01", "content-type": "application/json"}
+        if api_key:
+            headers["x-api-key"] = api_key
+        else:
+            headers["Authorization"] = f"Bearer {auth_token}"
         return http_ping(
             f"{base}/v1/messages",
-            headers={
-                "Authorization": f"Bearer {key}",
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
+            headers=headers,
             json_body={"model": bare_model or model, "max_tokens": 10, "messages": [{"role": "user", "content": "ping"}]},
             timeout=timeout,
             proxies=proxies,

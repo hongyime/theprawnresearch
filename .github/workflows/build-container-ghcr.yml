@@ -42,3 +42,4 @@ jobs:
           push: ${{ inputs.push }}
           tags: ghcr.io/${{ github.repository_owner }}/theprawnresearch-worker-container:latest
           cache-from: type=gha
+          cache-to: type=gha,mode=max

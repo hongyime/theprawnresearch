@@ -392,6 +392,7 @@ def test_opencode_driver_argv_and_jsonl_extract() -> None:
         "prompt",
     ]
     assert execute.session == "sess-1"
+    assert "--standalone" not in OpencodeDriver(local=True).build_execute(worker, "prompt", "sess-1").argv
     assert driver.build_conclude(worker, "again", "sess-1")[-1] == "again"
 
     stdout = (

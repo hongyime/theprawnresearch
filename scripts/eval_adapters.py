@@ -220,7 +220,7 @@ fixtures = json.load(open("/eval/fixtures.json", encoding="utf-8"))
 sys.stdout.write(fixtures.get(name, fixtures.get("crush", "")))
 '''
 
-RUNNER_SRC = '''import json, os, subprocess, sys, threading
+RUNNER_SRC = '''import json, os, shutil, subprocess, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, "/theprawnresearch/src")
 from theprawnresearch.dispatcher.config import WORKER_ENV_KEYS, WorkerConfig
@@ -279,6 +279,27 @@ for worker_type in ["kiro", "opencode", "deepseek", "cursor", "kimi", "crush", "
     except Exception as exc:
         fails += 1
         print(f"RESULT {worker_type} FAIL {exc!r}"[:400])
+
+try:
+    kimi_env = {"KIMI_API_KEY": "eval-dummy", "KIMI_MODEL": "kimi-model"}
+    worker_c = WorkerConfig.model_validate({
+        "name": "kimi-container-eval", "type": "kimi",
+        "task_types": ["reason"], "max_running": 1, "priority": 0, "env": kimi_env,
+    })
+    driver_c = get_driver("kimi", "container")
+    session_c = driver_c.prepare_session()
+    result_c = driver_c.build_execute(worker_c, "eval prompt", session_c)
+    shutil.copy("/eval/fakebin/kimi", "/usr/local/bin/kimi")
+    os.chmod("/usr/local/bin/kimi", 0o755)
+    cp = subprocess.run(result_c.argv, capture_output=True, text=True, timeout=30, env={**os.environ, **kimi_env})
+    assert cp.returncode == 0, f"exit={cp.returncode} stderr={cp.stderr[:300]}"
+    payload_c = parse_json_output(driver_c.extract_response_text(cp.stdout, cp.stderr))
+    assert payload_c.get("accepted") is True, f"payload: {payload_c!r}"
+    print("RESULT kimi-container PASS")
+except Exception as exc:
+    fails += 1
+    print(f"RESULT kimi-container FAIL {exc!r}"[:400])
+
 sys.exit(1 if fails else 0)
 '''
 
