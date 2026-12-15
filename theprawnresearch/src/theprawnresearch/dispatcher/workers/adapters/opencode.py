@@ -1,26 +1,40 @@
 from __future__ import annotations
 
-from theprawnresearch.dispatcher.config import WorkerConfig
+from pathlib import Path
+
+from theprawnresearch.dispatcher.config import OAuthCredentialsConfig, WorkerConfig
 from theprawnresearch.dispatcher.workers.base import DriverResult, WorkerDriver, iter_jsonl
-from theprawnresearch.dispatcher.workers.health import HealthResult, ping_provider_model
+from theprawnresearch.dispatcher.workers.health import HealthResult, check_oauth_file, ping_provider_model
 
 
 class OpencodeDriver(WorkerDriver):
     type_name = "opencode"
 
-    def __init__(self, local: bool = False):
+    def __init__(self, local: bool = False, oauth: OAuthCredentialsConfig | None = None):
         self.local = local
+        self._oauth = oauth
+
+    def _oauth_config(self) -> OAuthCredentialsConfig:
+        return self._oauth or OAuthCredentialsConfig()
+
+    def _oauth_auth_path(self) -> str | None:
+        data_dir = self._oauth_config().opencode_data_dir
+        return str(Path(data_dir) / "auth.json") if data_dir else None
 
     def local_binary(self) -> str | None:
         return "opencode"
 
     def check_health(self, worker: WorkerConfig, *, timeout: float) -> HealthResult:
+        if worker.auth == "oauth":
+            return check_oauth_file(self._oauth_auth_path(), label="OpenCode auth")
         model = worker.env.get("OPENCODE_MODEL", "").strip()
         if not model:
             return HealthResult(ok=True, status=None, detail="opencode host config (OPENCODE_MODEL unset)")
         return ping_provider_model(model, worker.env, timeout=timeout)
 
     def describe_health(self, worker: WorkerConfig) -> str:
+        if worker.auth == "oauth":
+            return f"OAuth file {self._oauth_auth_path() or '<unset>'}"
         return f"opencode provider ping (model={worker.env.get('OPENCODE_MODEL', '<host config>')})"
 
     def _argv(self, worker: WorkerConfig, prompt: str, session: str | None) -> list[str]:

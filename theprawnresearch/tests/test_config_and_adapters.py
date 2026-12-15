@@ -172,6 +172,38 @@ def test_worker_config_defaults_auth_to_api_key_and_rejects_unsupported_oauth_ty
             )
 
 
+def test_kiro_and_opencode_oauth_workers_healthcheck_seeded_files(tmp_path: Path) -> None:
+    oauth = OAuthCredentialsConfig(
+        codex_auth_path=None,
+        claude_credentials_path=None,
+        claude_root_path=None,
+        kiro_data_dir=str(tmp_path / "missing-kiro"),
+        opencode_data_dir=str(tmp_path / "missing-opencode"),
+    )
+    kiro_worker = WorkerConfig.model_validate(
+        {"name": "kiro-o", "type": "kiro", "auth": "oauth", "task_types": ["explore"], "max_running": 1, "priority": 0}
+    )
+    opencode_worker = WorkerConfig.model_validate(
+        {"name": "oc-o", "type": "opencode", "auth": "oauth", "task_types": ["explore"], "max_running": 1, "priority": 0}
+    )
+    assert kiro_worker.auth == "oauth" and opencode_worker.auth == "oauth"
+    assert not KiroDriver(oauth=oauth).check_health(kiro_worker, timeout=5).ok
+    assert not OpencodeDriver(oauth=oauth).check_health(opencode_worker, timeout=5).ok
+
+    kiro_dir = tmp_path / "kiro-data"
+    kiro_dir.mkdir()
+    (kiro_dir / "data.sqlite3").write_bytes(b"sqlite")
+    opencode_dir = tmp_path / "opencode"
+    opencode_dir.mkdir()
+    (opencode_dir / "auth.json").write_text('{"anthropic":{"type":"oauth"}}', encoding="utf-8")
+    oauth = oauth.model_copy(update={"kiro_data_dir": str(kiro_dir), "opencode_data_dir": str(opencode_dir)})
+
+    kiro_health = KiroDriver(oauth=oauth).check_health(kiro_worker, timeout=5)
+    opencode_health = OpencodeDriver(oauth=oauth).check_health(opencode_worker, timeout=5)
+    assert kiro_health.ok and "oauth ready" in kiro_health.detail
+    assert opencode_health.ok and "oauth ready" in opencode_health.detail
+
+
 def test_dispatch_config_accepts_container_oauth_workers_without_api_keys() -> None:
     payload = make_config().model_dump()
     payload["container"] = {
@@ -602,7 +634,11 @@ def test_registry_covers_new_adapter_types_and_rejects_oauth() -> None:
     assert get_driver("deepseek").type_name == "deepseek"
     assert "python" in (get_driver("deepseek", "local").local_binary() or "").lower()
 
-    for worker_type in ("kiro", "opencode", "deepseek", "cursor", "kimi", "crush", "copilot"):
+    oauth = OAuthCredentialsConfig()
+    for worker_type in ("kiro", "opencode"):
+        assert get_driver(worker_type, oauth=oauth).type_name == worker_type
+
+    for worker_type in ("deepseek", "cursor", "kimi", "crush", "copilot"):
         with pytest.raises(ValidationError, match="does not support auth='oauth'"):
             WorkerConfig.model_validate(
                 {

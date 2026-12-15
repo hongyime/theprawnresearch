@@ -30,10 +30,12 @@ WorkerHealthcheckMode = Literal["startup_and_task", "startup_only", "disabled"]
 ExecutionMode = Literal["container", "local"]
 LocalCompletedAction = Literal["keep", "remove"]
 
-OAUTH_SUPPORTED_WORKER_TYPES: frozenset[WorkerType] = frozenset({"claudecode", "codex"})
+OAUTH_SUPPORTED_WORKER_TYPES: frozenset[WorkerType] = frozenset({"claudecode", "codex", "kiro", "opencode"})
 DEFAULT_CODEX_AUTH_PATH = "/theprawnresearch-oauth/codex/auth.json"
 DEFAULT_CLAUDE_CREDENTIALS_PATH = "/theprawnresearch-oauth/claude/.credentials.json"
 DEFAULT_CLAUDE_ROOT_PATH = "/theprawnresearch-oauth/claude.json"
+DEFAULT_KIRO_DATA_DIR = "/theprawnresearch-oauth/kiro"
+DEFAULT_OPENCODE_DATA_DIR = "/theprawnresearch-oauth/opencode"
 
 WORKER_ENV_KEYS: dict[WorkerType, tuple[str, ...]] = {
     "claudecode": (
@@ -190,6 +192,10 @@ class OAuthCredentialsConfig(BaseModel):
     codex_auth_path: str | None = DEFAULT_CODEX_AUTH_PATH
     claude_credentials_path: str | None = DEFAULT_CLAUDE_CREDENTIALS_PATH
     claude_root_path: str | None = DEFAULT_CLAUDE_ROOT_PATH
+    # kiro-cli data directory holding data.sqlite3 (host: %LOCALAPPDATA%\kiro-cli or ~/.local/share/kiro-cli).
+    kiro_data_dir: str | None = DEFAULT_KIRO_DATA_DIR
+    # OpenCode data directory holding auth.json (host: ~/.local/share/opencode).
+    opencode_data_dir: str | None = DEFAULT_OPENCODE_DATA_DIR
 
 
 class ContainerConfig(BaseModel):

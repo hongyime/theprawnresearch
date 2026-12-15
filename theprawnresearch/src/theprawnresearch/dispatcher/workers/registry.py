@@ -69,4 +69,8 @@ def get_driver(
             return ClaudeCodeDriver(oauth=oauth)
         if name == "codex":
             return CodexDriver(oauth=oauth)
+        if name == "kiro":
+            return KiroDriver(oauth=oauth)
+        if name == "opencode":
+            return OpencodeDriver(oauth=oauth)
     return DRIVERS[name]

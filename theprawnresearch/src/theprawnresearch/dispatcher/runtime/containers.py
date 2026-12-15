@@ -285,6 +285,20 @@ class ContainerManager:
             if claude_root_path.is_file():
                 sanitized = sanitize_claude_root_json(claude_root_path.read_text(encoding="utf-8"))
                 entries.append((".claude.json", sanitized.encode("utf-8"), 0o600))
+        if oauth.kiro_data_dir:
+            kiro_dir = Path(oauth.kiro_data_dir)
+            kiro_db = kiro_dir / "data.sqlite3"
+            if kiro_db.is_file():
+                entries.append((".local/share/kiro-cli", None, 0o700))
+                for sidecar in sorted(kiro_dir.glob("data.sqlite3*")):
+                    entries.append((f".local/share/kiro-cli/{sidecar.name}", sidecar.read_bytes(), 0o600))
+        if oauth.opencode_data_dir:
+            opencode_auth = Path(oauth.opencode_data_dir) / "auth.json"
+            if opencode_auth.is_file():
+                entries.append((".local", None, 0o700))
+                entries.append((".local/share", None, 0o700))
+                entries.append((".local/share/opencode", None, 0o700))
+                entries.append((".local/share/opencode/auth.json", opencode_auth.read_bytes(), 0o600))
         if not entries:
             return None
 

@@ -136,3 +136,37 @@ def test_oauth_credentials_archive_sets_permissions_ownership_and_partial_provid
     )
 
 
+def test_oauth_credentials_archive_seeds_kiro_and_opencode(tmp_path: Path) -> None:
+    kiro_dir = tmp_path / "kiro-data"
+    kiro_dir.mkdir()
+    (kiro_dir / "data.sqlite3").write_bytes(b"sqlite")
+    opencode_dir = tmp_path / "opencode"
+    opencode_dir.mkdir()
+    (opencode_dir / "auth.json").write_text('{"anthropic":{"type":"oauth"}}', encoding="utf-8")
+
+    result = ContainerManager._oauth_credentials_archive(
+        OAuthCredentialsConfig(
+            codex_auth_path=None,
+            claude_credentials_path=None,
+            claude_root_path=None,
+            kiro_data_dir=str(kiro_dir),
+            opencode_data_dir=str(opencode_dir),
+        )
+    )
+    assert result is not None
+    with tarfile.open(fileobj=io.BytesIO(result[1])) as archive:
+        members = {m.name: m for m in archive.getmembers()}
+        assert set(members) == {
+            ".local",
+            ".local/share",
+            ".local/share/kiro-cli",
+            ".local/share/kiro-cli/data.sqlite3",
+            ".local/share/opencode",
+            ".local/share/opencode/auth.json",
+        }
+        for name in (".local/share/kiro-cli/data.sqlite3", ".local/share/opencode/auth.json"):
+            assert members[name].isfile()
+            assert members[name].mode == 0o600
+            assert members[name].uid == WORKER_UID
+
+

@@ -33,6 +33,8 @@ services:
       - ${THEPRAWNRESEARCH_CODEX_DIR:-${USERPROFILE:-~}/.codex}:/theprawnresearch-oauth/codex:ro
       - ${THEPRAWNRESEARCH_CLAUDE_DIR:-${USERPROFILE:-~}/.claude}:/theprawnresearch-oauth/claude:ro
       - ${THEPRAWNRESEARCH_CLAUDE_JSON:-${USERPROFILE:-~}/.claude.json}:/theprawnresearch-oauth/claude.json:ro
+      - ${THEPRAWNRESEARCH_KIRO_DATA_DIR:-${LOCALAPPDATA:-~/.local/share}/kiro-cli}:/theprawnresearch-oauth/kiro:ro
+      - ${THEPRAWNRESEARCH_OPENCODE_DATA_DIR:-${USERPROFILE:-~}/.local/share/opencode}:/theprawnresearch-oauth/opencode:ro
     depends_on:
       theprawnresearch-server:
         condition: service_healthy
