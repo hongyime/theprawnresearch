@@ -300,6 +300,42 @@ except Exception as exc:
     fails += 1
     print(f"RESULT kimi-container FAIL {exc!r}"[:400])
 
+try:
+    pools = [
+        ("opencode-pool-a", "opencode/subq-savant-1.4-free", "container"),
+        ("opencode-pool-b", "opencode/big-pickle", "local"),
+    ]
+    for pool_name, model, mode in pools:
+        content = json.dumps({"model": model, "small_model": model})
+        env = {
+            "OPENCODE_MODEL": model,
+            "OPENCODE_API_KEY": "public",
+            "OPENCODE_CONFIG_CONTENT": content,
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+            "XDG_CONFIG_HOME": f"/tmp/eval-{pool_name}/config",
+            "XDG_DATA_HOME": f"/tmp/eval-{pool_name}/data",
+            "XDG_STATE_HOME": f"/tmp/eval-{pool_name}/state",
+            "XDG_CACHE_HOME": f"/tmp/eval-{pool_name}/cache",
+        }
+        worker = WorkerConfig.model_validate({
+            "name": pool_name, "type": "opencode",
+            "task_types": ["reason"], "max_running": 1, "priority": 0, "env": env,
+        })
+        driver = get_driver("opencode", mode)
+        result = driver.build_execute(worker, "eval prompt", None)
+        argv = result.argv
+        assert argv[argv.index("--model") + 1] == model, argv
+        assert ("--standalone" in argv) == (mode == "container"), argv
+        assert json.loads(env["OPENCODE_CONFIG_CONTENT"])["small_model"] == model
+        cp = subprocess.run(argv, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
+        assert cp.returncode == 0, f"exit={cp.returncode} stderr={cp.stderr[:300]}"
+        payload = parse_json_output(driver.extract_response_text(cp.stdout, cp.stderr))
+        assert payload.get("accepted") is True, f"payload: {payload!r}"
+    print("RESULT opencode-pools PASS")
+except Exception as exc:
+    fails += 1
+    print(f"RESULT opencode-pools FAIL {exc!r}"[:400])
+
 sys.exit(1 if fails else 0)
 '''
 

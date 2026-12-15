@@ -137,6 +137,13 @@ def ping_provider_model(model: str, env: dict[str, str], *, timeout: float) -> H
             timeout=timeout,
             proxies=proxies,
         )
+    if provider == "opencode":
+        if env.get("OPENCODE_API_KEY", "").strip():
+            return HealthResult(ok=True, status=None, detail="opencode API key present (no ping)")
+        bare = (bare_model or model).lower()
+        if bare.endswith("-free") or bare in {"big-pickle", "grok-code"}:
+            return HealthResult(ok=True, status=None, detail="opencode free model (signed-out, no ping)")
+        return HealthResult(ok=False, status=None, detail="missing OPENCODE_API_KEY env for paid opencode model")
     env_key = "".join(ch if ch.isalnum() else "_" for ch in provider.upper()).strip("_") + "_API_KEY"
     if env.get(env_key, "").strip():
         return HealthResult(ok=True, status=None, detail=f"{provider} API key present (no ping)")

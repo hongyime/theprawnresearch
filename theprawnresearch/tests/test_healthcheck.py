@@ -360,6 +360,33 @@ def test_opencode_check_health_pings_provider_from_model(monkeypatch) -> None:
     assert captured["json"]["model"] == "claude-test"
 
 
+def test_opencode_free_model_check_health_ok_without_key_or_ping(monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise AssertionError("no ping expected for signed-out free opencode models")
+
+    monkeypatch.setattr(requests, "post", boom)
+    for model in ("opencode/big-pickle", "opencode/muse-ember-1.1-free"):
+        worker = _worker("opencode", {"OPENCODE_MODEL": model})
+        result = OpencodeDriver().check_health(worker, timeout=5)
+        assert result.ok, model
+        assert result.status is None
+        assert "free" in result.detail
+
+
+def test_opencode_paid_model_check_health_requires_key_but_never_pings(monkeypatch) -> None:
+    def boom(*_a, **_k):
+        raise AssertionError("no ping expected for opencode provider models")
+
+    monkeypatch.setattr(requests, "post", boom)
+    missing = _worker("opencode", {"OPENCODE_MODEL": "opencode/claude-sonnet-4-5"})
+    result = OpencodeDriver().check_health(missing, timeout=5)
+    assert not result.ok
+    assert "missing OPENCODE_API_KEY" in result.detail
+
+    present = _worker("opencode", {"OPENCODE_MODEL": "opencode/claude-sonnet-4-5", "OPENCODE_API_KEY": "k"})
+    assert OpencodeDriver().check_health(present, timeout=5).ok
+
+
 def test_crush_check_health_pings_openai_provider(monkeypatch) -> None:
     captured = _capture_post(monkeypatch, _Resp(200))
     worker = _worker("crush", {"CRUSH_MODEL": "openai/gpt-test", "OPENAI_API_KEY": "k"})

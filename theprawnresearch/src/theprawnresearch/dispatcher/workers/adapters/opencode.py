@@ -32,6 +32,8 @@ class OpencodeDriver(WorkerDriver):
             argv.extend(["--model", model])
         if session:
             argv.extend(["--session", session])
+        else:
+            argv.extend(["--title", "theprawnresearch task"])
         argv.append(prompt)
         return argv
 

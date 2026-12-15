@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from theprawnresearch.dispatcher.config import DispatchConfig, OAuthCredentialsConfig, WorkerConfig, validate_prompt_resources
+from theprawnresearch.dispatcher.config import DispatchConfig, LocalConfig, OAuthCredentialsConfig, WorkerConfig, validate_prompt_resources
+from theprawnresearch.dispatcher.runtime.local_backend import LocalBackend
 from theprawnresearch.dispatcher.workers.adapters.claudecode import ClaudeCodeDriver
 from theprawnresearch.dispatcher.workers.adapters.codex import CodexDriver
 from theprawnresearch.dispatcher.workers.adapters.copilot import CopilotDriver
@@ -395,12 +396,56 @@ def test_opencode_driver_argv_and_jsonl_extract() -> None:
     assert "--standalone" not in OpencodeDriver(local=True).build_execute(worker, "prompt", "sess-1").argv
     assert driver.build_conclude(worker, "again", "sess-1")[-1] == "again"
 
+    new_session_argv = driver.build_execute(worker, "prompt", None).argv
+    assert new_session_argv[new_session_argv.index("--title") + 1] == "theprawnresearch task"
+    assert "--session" not in new_session_argv
+    assert "--title" not in driver.build_conclude(worker, "again", "sess-1")
+
     stdout = (
         '{"type":"step_start","sessionID":"s9","part":{}}\n'
         '{"type":"text","sessionID":"s9","part":{"text":"{\\"ok\\":true}"}}\n'
     )
     assert driver.extract_session(None, stdout, "") == "s9"
     assert driver.extract_response_text(stdout, "") == '{"ok":true}'
+
+
+def test_opencode_pools_pin_distinct_free_models_and_env_reaches_local_process(tmp_path: Path) -> None:
+    pools = [
+        ("opencode-pool-a", "opencode/big-pickle"),
+        ("opencode-pool-b", "opencode/muse-ember-1.1-free"),
+    ]
+    pool_envs: dict[str, dict[str, str]] = {}
+    for name, model in pools:
+        env = {
+            "OPENCODE_MODEL": model,
+            "OPENCODE_API_KEY": "public",
+            "OPENCODE_CONFIG_CONTENT": json.dumps({"model": model, "small_model": model}),
+            "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+            "XDG_CONFIG_HOME": f"/tmp/eval/{name}/config",
+            "XDG_DATA_HOME": f"/tmp/eval/{name}/data",
+            "XDG_STATE_HOME": f"/tmp/eval/{name}/state",
+            "XDG_CACHE_HOME": f"/tmp/eval/{name}/cache",
+        }
+        pool_envs[name] = env
+        worker = WorkerConfig.model_validate(
+            {"name": name, "type": "opencode", "task_types": ["reason"], "max_running": 1, "priority": 0, "env": env}
+        )
+        assert worker.env == env
+        assert json.loads(worker.env["OPENCODE_CONFIG_CONTENT"]) == {"model": model, "small_model": model}
+
+        local_argv = OpencodeDriver(local=True).build_execute(worker, "prompt", None).argv
+        assert local_argv[local_argv.index("--model") + 1] == model
+        assert "--standalone" not in local_argv
+
+        container_argv = OpencodeDriver().build_execute(worker, "prompt", None).argv
+        assert container_argv[container_argv.index("--model") + 1] == model
+        assert "--standalone" in container_argv
+
+    backend = LocalBackend(LocalConfig(workspace_root=str(tmp_path)))
+    proc = backend.build_exec_process(str(tmp_path), pool_envs["opencode-pool-a"], ["opencode", "run", "x"])
+    assert proc.env["OPENCODE_CONFIG_CONTENT"] == pool_envs["opencode-pool-a"]["OPENCODE_CONFIG_CONTENT"]
+    assert proc.env["XDG_DATA_HOME"] == "/tmp/eval/opencode-pool-a/data"
+    assert proc.env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1"
 
 
 def test_kiro_driver_argv_and_result_extract() -> None:
