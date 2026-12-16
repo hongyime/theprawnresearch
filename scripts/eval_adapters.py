@@ -9,7 +9,7 @@ Sections:
   5. image    - binaries present + runnable in theprawnresearch-worker-oauth (docker)
   6. fake-e2e - fake CLIs on PATH inside theprawnresearch-app run execute+conclude; deepseek via stub server
 
-Usage: uv run --project theprawnresearch python scripts/eval_adapters.py [--skip-docker]
+Usage: uv run python scripts/eval_adapters.py [--skip-docker]
 Exit code 1 if any FAIL (WARN does not fail).
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "theprawnresearch" / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from pydantic import ValidationError  # noqa: E402
 

@@ -366,7 +366,7 @@ def test_claudecode_oauth_driver_builds_commands_without_api_env() -> None:
 
 
 def test_shipped_oauth_example_config_is_valid() -> None:
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = Path(__file__).resolve().parents[1]
     config = DispatchConfig.load(repo_root / "dispatch.oauth.example.yaml")
 
     assert config.runtime.execution == "container"
@@ -378,7 +378,7 @@ def test_shipped_oauth_example_config_is_valid() -> None:
 
 
 def test_shipped_adapters_example_config_is_valid() -> None:
-    repo_root = Path(__file__).resolve().parents[2]
+    repo_root = Path(__file__).resolve().parents[1]
     config = DispatchConfig.load(repo_root / "dispatch.adapters.example.yaml")
 
     assert config.runtime.execution == "container"

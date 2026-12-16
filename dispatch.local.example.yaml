@@ -4,8 +4,8 @@
 #
 # Usage:
 #   cp dispatch.local.example.yaml dispatch.yaml
-#   uv run --project theprawnresearch theprawnresearch serve                       # in one shell
-#   uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml
+#   uv run theprawnresearch serve                       # in one shell
+#   uv run theprawnresearch dispatch --config dispatch.yaml
 #
 # Notes:
 # - Do NOT run the dispatcher via docker-compose in local mode: it must run on the host

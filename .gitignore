@@ -10,3 +10,6 @@ docs/research/
 .env.*
 !.env.example
 .omo/
+artifacts/
+.venv/
+.pytest_cache/

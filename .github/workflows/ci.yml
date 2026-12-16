@@ -11,14 +11,20 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "theprawnresearch/**"
+      - "src/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - "uv.lock"
       - "scripts/eval_adapters.py"
       - "dispatch*.yaml"
       - ".github/workflows/ci.yml"
   push:
     branches: [main]
     paths:
-      - "theprawnresearch/**"
+      - "src/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - "uv.lock"
       - "scripts/eval_adapters.py"
       - "dispatch*.yaml"
       - ".github/workflows/ci.yml"
@@ -30,6 +36,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
       - name: Run tests
-        run: uv run --project theprawnresearch --group dev pytest -q
+        run: uv run --group dev pytest -q
       - name: Run adapter eval (host sections)
-        run: uv run --project theprawnresearch python scripts/eval_adapters.py --skip-docker
+        run: uv run python scripts/eval_adapters.py --skip-docker

@@ -82,7 +82,7 @@ pi `--force` — base already ships pi) + curl installers run as `kali` via `sud
 
 | Check | How |
 |---|---|
-| Unit/functional tests | `uv run --project theprawnresearch --group dev pytest -q` (expect all pass) |
+| Unit/functional tests | `uv run --group dev pytest -q` (expect all pass) |
 | Config contract | eval §1: every type loads in container mode with dummy env; deepseek without key is rejected |
 | Registry/binary contract | eval §2+§4+§5: registry completeness; `which` + `--version` on host (WARN) and in worker image (FAIL if missing) |
 | Output-format contract | eval §3: fixture JSONL per driver → `extract_response_text` → `contracts.parse_json_output` yields `accepted: true` |
@@ -107,7 +107,7 @@ Remaining live gaps: Cursor container-mode key/seeding; Kimi plan upgrade or pla
 - **T12 DeepSeek `dsh`: evaluated, keep embedded client.** Upstream `deepseek-ai/deepseek-harness` is active (pushed 2026-12-12) but npm `@deepseek-ai/dsh` is at `0.2.2-rc.5` — still release-candidate. Swap when it reaches 1.0.
 - **T13 mini benchmark** (task: "create hello.txt containing exactly `benchmark-ok`", fresh empty dir, host CLIs): kiro PASS (123.8 s, file correct), copilot PASS (105.6 s, file correct), opencode host-config FAIL (173.3 s, exit 0 but no file written — host runs a custom agent config, not the vanilla image 2.5.1 behaviour; treat as host-config artefact, not a driver defect). Cursor/kimi/crush/deepseek not benchmarked (blocked above).
 
-Run all automated checks: `uv run --project theprawnresearch python scripts/eval_adapters.py`
+Run all automated checks: `uv run python scripts/eval_adapters.py`
 (add `--skip-docker` for host-only sections 1–4; exit code non-zero on any FAIL).
 
 ## Risks

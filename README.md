@@ -163,7 +163,7 @@ docker pull ghcr.io/astral-sh/uv:python3.13-trixie
 docker compose up --build
 ```
  
-This starts `theprawnresearch-server` on port `8000` and `theprawnresearch-dispatcher` once the server passes its health check. The dispatcher mounts `dispatch.yaml` from the project root and connects to Docker via the host socket. Data is persisted to `./datas/theprawnresearch/`.
+This starts `theprawnresearch-server` on port `8000` and `theprawnresearch-dispatcher` once the server passes its health check. The dispatcher mounts `dispatch.yaml` from the project root and connects to Docker via the host socket. Data is persisted to `./datas/`.
 
 ### Windows Docker Desktop + Host OAuth (`codex` & `claudecode`)
 
@@ -194,13 +194,13 @@ Notes for Windows Docker Desktop & OAuth mode:
  
 ```bash
 # Start the server
-uv run --project theprawnresearch theprawnresearch serve
+uv run theprawnresearch serve
  
 # Run the dispatcher
-uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml
+uv run theprawnresearch dispatch --config dispatch.yaml
  
 # Run startup health checks only
-uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml --startup-healthcheck-only
+uv run theprawnresearch dispatch --config dispatch.yaml --startup-healthcheck-only
 ```
 
 ### Local mode (no Docker)
@@ -211,10 +211,10 @@ Instead of one container per project, workers can run directly on the dispatcher
 cp dispatch.local.example.yaml dispatch.yaml
 
 # Start the server
-uv run --project theprawnresearch theprawnresearch serve
+uv run theprawnresearch serve
 
 # Run the dispatcher on the same host, where the CLIs are installed and logged in
-uv run --project theprawnresearch theprawnresearch dispatch --config dispatch.yaml
+uv run theprawnresearch dispatch --config dispatch.yaml
 ```
 
 Local mode is selected by `runtime.execution: local` (see `dispatch.local.example.yaml`). On startup the dispatcher checks each configured worker CLI is installed and runnable, and reminds you they must already be logged in. Each project gets an isolated working directory under `local.workspace_root` (default: the dispatcher's current directory). Run the dispatcher directly on the host — not inside Docker — since the agents run with your user's permissions and no sandbox.
@@ -224,7 +224,7 @@ Local mode is selected by `runtime.execution: local` (see `dispatch.local.exampl
 Run the fast regression suite without Docker or live model endpoints:
 
 ```bash
-uv run --project theprawnresearch --group dev pytest
+uv run --group dev pytest
 ```
 
 ## Disclaimer

@@ -21,7 +21,7 @@ from theprawnresearch.dispatcher.workers.registry import get_driver
 from conftest import FakeClient, make_config, make_intent, make_project
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 # --------------------------------------------------------------------------- LocalProcess

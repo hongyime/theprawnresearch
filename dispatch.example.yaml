@@ -20,7 +20,7 @@ runtime:
   # "startup_and_task" checks at dispatcher startup and before every task.
   # "startup_only" checks only at startup. "disabled" skips automatic worker checks.
   worker_healthcheck: "startup_only"
-  # Prompt set loaded from theprawnresearch/src/theprawnresearch/dispatcher/prompts/.
+  # Prompt set loaded from src/theprawnresearch/dispatcher/prompts/.
   prompt_group: "default"
 
 tasks:
